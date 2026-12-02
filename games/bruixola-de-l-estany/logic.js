@@ -1,6 +1,7 @@
 import { curs, whole, within, slots, at, shuffle, POINTS, VALID, EXAM_PASS, starsFor, exOf } from '../../shared/curs.js';
 import { ETAPES, ACCIONS, VOLCANS, OCELLS, BARREJA, FAIG, DIC, FONTS, BUSCA, TEXTOS } from './contingut.js';
 import { TIRES, FEINES, DIES, CREW, PUZZLES, CONVERSES, NODIU, IMPREVISTOS, MALES } from './reptes.js';
+import { CONTINENTS, SAVIS, CIENTIFICS, TIRA, ENSURTS, PAPERS, LECTURES } from './cientifics.js';
 // The rules and the rounds of «La brúixola de l'estany», with no page in it. The game teaches the six stages of a school project
 // (contingut.js), where the class is at any moment, how to take part in the group and how to pull the information a project needs
 // out of a text. A round is a list of items, each of one kind:
@@ -22,6 +23,8 @@ import { TIRES, FEINES, DIES, CREW, PUZZLES, CONVERSES, NODIU, IMPREVISTOS, MALE
 //   casa    each sentence goes to the question it answers, or to the bin (qs, cards: { t, to }; to -1 is the bin)
 //   mural   build the poster: title, drawing and three facts, leaving out what does not belong (tema, cards: { t, zone, no })
 //   discurs say the presentation in order: opening, facts, closing, in front of the audience (cards: { t, role })
+// The project «Científics als diferents continents» (cientifics.js) plays the same kinds with its own texts (LECTURES), its diary,
+// its mishaps and its parts to play; its world map is a pla with the continents as slots.
 // st, when an item has it, is the stage whose place in the 3D island it is played at.
 // Chance enters only through rnd; it must keep importing from Node. Right answers come first in the content and are shuffled here.
 export { ETAPES, TEXTOS, DIES };
@@ -77,7 +80,8 @@ function nota(r, T, q) {
   return { k: 'pick', q: `Quina fitxa és la bona per a: ${q.q}`, inst: 'Una fitxa bona diu la dada exacta amb poques paraules.', ctx: T, s: q.s, ...choice(r, o, 3), e: 2, per: 'Poques paraules i la dada exacta: així es fa una fitxa.' };
 }
 const font = (r, b) => ({ k: 'pick', q: b.q, inst: 'On ho busques?', ...choice(r, [b.ok, ...draw(r, FONTS.filter(f => f !== b.ok), 3)]), e: 2, per: 'Cada pregunta té el seu lloc on buscar-la.' });
-const others = T => TEXTOS.filter(x => x !== T);
+// the other texts of the same shelf: a scientist's text goes with the other scientists
+const shelf = T => (LECTURES.includes(T) ? LECTURES : TEXTOS), others = T => shelf(T).filter(x => x !== T);
 function respon(r, T) {
   const mine = draw(r, T.qs, 2), theirs = draw(r, pick(r, others(T)).qs, 2), all = mix(r, [...mine, ...theirs]);
   return { k: 'multi', q: 'El grup vol saber aquestes quatre coses. Quines respon aquest text?', inst: "N'hi ha dues. Toca-les.", ctx: T, opts: all.map(q => ({ t: q.q })),
@@ -111,7 +115,7 @@ function caixes(r, nb, n, pool = CARDS.acc) {
 }
 // the steps of one story, a run of n of the six, shuffled
 function diari(r, n, id) {
-  const T = id ? TIRES.find(x => x.id === id) : pick(r, TIRES), from = at(6 - n + 1, r);
+  const T = id ? [...TIRES, TIRA].find(x => x.id === id) : pick(r, TIRES), from = at(6 - n + 1, r);
   const cards = T.passos.map((t, e) => ({ t, e })).slice(from, from + n);
   return { k: 'diari', q: T.pic + ' ' + T.tema + ': què va primer?', inst: 'Toca els passos en ordre, del primer a l\'últim.', cards: mix(r, cards), tema: T.tema };
 }
@@ -137,8 +141,8 @@ function plaDies(r, festes) {
   return { k: 'pla', st: 1, days: true, q: 'El calendari de la setmana', inst: 'Toca una feina i després el seu dia.', clues: [(names.length > 1 ? names.join(' i ') + ' són festa.' : names[0] + ' és festa.').replace(/^./, c => c.toUpperCase()), "Les feines van en l'ordre de les etapes, una per dia."],
     slots: DIES.map((t, d) => ({ t, shut: shut.includes(d) })), cards };
 }
-function conversa(r, e) {
-  const C = pick(r, e === undefined ? CONVERSES : CONVERSES.filter(x => x.e === e));
+function conversa(r, e, pool = CONVERSES) {
+  const C = pick(r, e === undefined ? pool : pool.filter(x => x.e === e));
   return { k: 'conversa', st: C.e, q: C.titol, who: C.who, torns: C.torns.map(T => { const os = T.o.map(([t, re]) => ({ t, re })), o = mix(r, os); return { diu: T.diu, o, ok: o.indexOf(os[0]) }; }) };
 }
 // a sentence in pieces, with the key words (whole phrases) as pieces of their own
@@ -164,7 +168,7 @@ function fitxa(r, T, q0) {
   return { k: 'fitxa', st: 2, q: 'Completa la fitxa: ' + q.q, inst: 'Toca les paraules que falten. Són al text.', ctx: T, s: q.s, parts: cs.map(c => (c.key ? { b: c.t, tail: c.tail } : { t: c.t + c.tail })), opts, n: blanks.length };
 }
 function vfn(r, T, n = 3) {
-  const qs = mix(r, T.qs), no = draw(r, NODIU[T.id], 2), base = [{ t: qs[0].nota[0], a: 'v', per: 'Ho diu el text.', s: qs[0].s }, { t: qs[1].nota[1], a: 'f', per: 'El text diu: ' + qs[1].nota[0], s: qs[1].s }, { t: no[0], a: 'n', per: "El text no en parla. Potser és veritat, però aquí no ho diu." }];
+  const qs = mix(r, T.qs), no = draw(r, T.nodiu || NODIU[T.id], 2), base = [{ t: qs[0].nota[0], a: 'v', per: 'Ho diu el text.', s: qs[0].s }, { t: qs[1].nota[1], a: 'f', per: 'El text diu: ' + qs[1].nota[0], s: qs[1].s }, { t: no[0], a: 'n', per: "El text no en parla. Potser és veritat, però aquí no ho diu." }];
   const more = [{ t: qs[2].nota[0], a: 'v', per: 'Ho diu el text.', s: qs[2].s }, { t: no[1], a: 'n', per: "El text no en parla. Potser és veritat, però aquí no ho diu." }];
   return { k: 'vfn', st: 2, q: 'Veritat, fals o no ho diu?', inst: 'Compte: «no ho diu» vol dir que al text no hi surt.', ctx: T, claims: mix(r, [...base, ...more.slice(0, Math.max(0, n - 3))]) };
 }
@@ -173,14 +177,14 @@ function casa(r, T) {
   return { k: 'casa', st: 2, q: T.icona + ' ' + T.titol + ': cada frase a la seva pregunta', inst: 'Toca una frase i després la pregunta que respon. Les que no en responen cap, a la paperera.', qs: qs.map(q => q.q), cards: mix(r, cards) };
 }
 function mural(r, T) {
-  const O = pick(r, others(T)), qs = draw(r, T.qs, 3), fake = pick(r, T.qs.filter(q => !qs.includes(q)).concat(qs)).nota[1], stray = pick(r, O.qs).nota[0];
-  const cards = [{ t: T.titol, zone: 'titol' }, { t: O.titol, zone: 'titol', no: "Aquest títol és d'un altre projecte." }, { t: T.icona, zone: 'dibuix', pic: true }, { t: O.icona, zone: 'dibuix', pic: true, no: 'Aquest dibuix no té res a veure amb el tema.' },
-    ...qs.map(q => ({ t: q.nota[0], zone: 'dada' })), { t: fake, zone: 'dada', no: 'Aquesta dada no és el que diu el text.' }, { t: stray, zone: 'dada', no: "Aquesta dada és d'un altre tema." }];
+  const O = pick(r, others(T)), qs = draw(r, T.qs, 3), fake = pick(r, T.qs.filter(q => !qs.includes(q)).concat(qs)).nota[1], stray = pick(r, O.qs).nota[0], sci = shelf(T) === LECTURES;
+  const cards = [{ t: T.titol, zone: 'titol' }, { t: O.titol, zone: 'titol', no: sci ? "Aquest títol és d'una altra fitxa del mapamundi." : "Aquest títol és d'un altre projecte." }, { t: T.icona, zone: 'dibuix', pic: true }, { t: O.icona, zone: 'dibuix', pic: true, no: sci ? "Aquest dibuix és d'una altra fitxa del mapamundi." : 'Aquest dibuix no té res a veure amb el tema.' },
+    ...qs.map(q => ({ t: q.nota[0], zone: 'dada' })), { t: fake, zone: 'dada', no: 'Aquesta dada no és el que diu el text.' }, { t: stray, zone: 'dada', no: sci ? `Aquesta dada és de ${O.titol}.` : "Aquesta dada és d'un altre tema." }];
   return { k: 'mural', st: 3, q: 'Fes el mural: ' + T.titol, inst: 'Posa el títol, el dibuix i tres dades. Compte: algunes targetes no hi van!', tema: { titol: T.titol, icona: T.icona, hue: T.hue }, cards: mix(r, cards) };
 }
 function discurs(r, T) {
   const facts = draw(r, T.qs, 3).map(q => ({ t: q.nota[0], role: 'dada' }));
-  const cards = [{ t: 'Hola! Jo us explicaré ' + T.titol.replace(/^(El |La |Els |Les |L')/, m => m.toLowerCase()) + '.', role: 'obre' }, ...facts, { t: 'Això és el que hem descobert. Teniu alguna pregunta?', role: 'tanca' }, { t: 'Ehh… bé… no sé…', role: 'no' }];
+  const cards = [{ t: T.obre || 'Hola! Jo us explicaré ' + T.titol.replace(/^(El |La |Els |Les |L')/, m => m.toLowerCase()) + '.', role: 'obre' }, ...facts, { t: 'Això és el que hem descobert. Teniu alguna pregunta?', role: 'tanca' }, { t: 'Ehh… bé… no sé…', role: 'no' }];
   return { k: 'discurs', st: 4, q: 'La presentació: ' + T.titol, inst: 'Toca les frases en el bon ordre: primer saludes, després les dades i al final tanques.', cards: mix(r, cards) };
 }
 function imprevist(r, I) {
@@ -195,6 +199,42 @@ function expedicio(r, T, hard, idx) {
   const out = [bona(r, T), idx < 3 ? plaDies(r, 2) : plaQui(r, idx < 6 ? 3 : 4), idx % 2 ? casa(r, T) : subratlla(r, T), mural(r, T), discurs(r, T), stay(falta(r, T), 5)];
   if (hard) { const is = draw(r, IMPREVISTOS, idx < 6 ? 1 : 2); out.splice(3, 0, vfn(r, T, idx < 5 ? 3 : 4), imprevist(r, is[0])); if (is[1]) out.splice(6, 0, imprevist(r, is[1])); }
   return out;
+}
+
+/* ---------- «Científics als diferents continents» ---------- */
+const cslots = () => CONTINENTS.map(C => ({ t: C.nom, pic: C.pic }));
+// the world map: one scientist of each continent to put on it; the clues say the continent (the warm-up) or only where they lived
+function mapamundi(r, easy) {
+  const who = CONTINENTS.map((_, c) => pick(r, SAVIS.filter(s => s.c === c)));
+  return { k: 'pla', st: 3, map: true, q: '🗺️ El mapamundi dels científics', inst: 'Llegeix les pistes. Toca un científic i després el seu continent.',
+    clues: mix(r, who.map(s => `${s.nom} ${s.lloc}${easy ? ': ' + CONTINENTS[s.c].nom : ''}.`)), slots: cslots(),
+    cards: mix(r, who.map(s => ({ t: s.nom, pic: s.pic, to: s.c }))), no: 'Aquest continent no és el seu. Torna a llegir la seva pista.', tip: 'Aquest científic va al continent que brilla.' };
+}
+// one scientist: which continent of the map
+function continent(r, s) {
+  const o = [s.c, ...CONTINENTS.map((_, c) => c).filter(c => c !== s.c)].map(c => ({ t: CONTINENTS[c].nom, pic: CONTINENTS[c].pic }));
+  return { k: 'pick', st: 3, q: `${s.pic} ${s.nom} ${s.lloc}.`, inst: 'A quin continent va, al mapamundi?', ...choice(r, o), e: 3, per: `${s.nom} va a ${CONTINENTS[s.c].nom}.`, hint: CONTINENTS[s.c].pista };
+}
+const paper = (r, id) => conversa(r, undefined, PAPERS.filter(P => P.id === id));
+const ensurt = (r, n) => draw(r, ENSURTS, n).map(I => imprevist(r, I));
+// a day of the diary, and what the child can do that day
+const cdies = (r, n) => draw(r, CIENTIFICS.dies, n).map(d => scene(d, CIENTIFICS));
+const cboth = (r, n) => draw(r, CIENTIFICS.dies, n).flatMap(d => [scene(d, CIENTIFICS), ara(r, d)]);
+const lectura = r => pick(r, LECTURES);
+function cientifics(idx, r) {
+  const T = lectura(r), savis = n => draw(r, SAVIS, n).map(s => continent(r, s));
+  switch (idx) {
+    case 0: return [mapamundi(r, true), ...cdies(r, 1)];
+    case 1: return cdies(r, 3);
+    case 2: return cboth(r, 2);
+    case 3: return [paper(r, 'pla'), ...savis(2)];
+    case 4: { const P = paper(r, 'entrevista'); return [P, ...draw(r, T.qs, 1).map(q => frase(T, q))]; }
+    case 5: return [subratlla(r, T), fitxa(r, T), vfn(r, T, 3)];
+    case 6: return [...ensurt(r, 2), ...cboth(r, 1)];
+    case 7: return [paper(r, 'rol'), discurs(r, T)];
+    case 8: return [mapamundi(r, false), mural(r, T), paper(r, 'mapa')];
+    default: return [diari(r, 6, 'cientifics'), ...cboth(r, 1), paper(r, r() < 0.5 ? 'enrere' : 'rol'), ...ensurt(r, 1)];
+  }
 }
 
 /* ---------- the projects and their rounds ---------- */
@@ -212,11 +252,13 @@ export const PROJECTS = [
   { name: 'La fitxa', sub: 'Paraules clau i notes', icon: '📝', levels: lv(['Les paraules clau', 'Subratlla i tria', 'Omple la fitxa', 'La fitxa bona', 'Fitxes i paraules', 'El primer mural', 'Dos textos', 'Mural i fitxa', 'Fitxes a fons', 'La prova de la fitxa']) },
   { name: 'Què ens falta?', sub: 'On ho busco i què queda', icon: '🧩', levels: lv(['On ho busco?', 'Cada frase al seu lloc', 'La pissarra', 'Què respon el text?', 'Què no diu?', 'Pissarra i preguntes', 'Busca i classifica', 'Detectiu de dades', 'Dos textos', 'La prova de la recerca']) },
   { name: "L'expedició", sub: 'Un projecte sencer', icon: '🗺️', levels: lv(['La merla', 'Els volcans', 'El compost', 'La Lluna', 'Tàrraco', 'La granota', 'Les abelles', "L'enciam", 'Tria el camí', 'La gran expedició']) },
-  { name: 'Imprevistos', sub: 'Quan tot es complica', icon: '⚡', levels: lv(['La merla', 'Els volcans', 'El compost', 'La Lluna', 'Tàrraco', 'La granota', 'Les abelles', "L'enciam", 'Tria el camí', 'La tempesta final']) }
+  { name: 'Imprevistos', sub: 'Quan tot es complica', icon: '⚡', levels: lv(['La merla', 'Els volcans', 'El compost', 'La Lluna', 'Tàrraco', 'La granota', 'Les abelles', "L'enciam", 'Tria el camí', 'La tempesta final']) },
+  // the real project of the class: extra, so the exam of its circle neither waits for it nor asks it
+  { name: 'Científics als diferents continents', sub: 'El projecte de debò', icon: '🔬', extra: true, levels: lv(['El mapamundi', 'On som?', 'On som i què faig', 'Un per continent', "L'entrevista", 'La fitxa del científic', 'Imprevistos', 'Fes de científic', 'El mapamundi a fons', 'La prova dels científics']) }
 ];
 export const CIRCLES = [
   { name: 'Les sis etapes', projects: [0, 1] },
-  { name: 'On som?', projects: [2, 3, 4] },
+  { name: 'On som?', projects: [2, 3, 4, 12] },
   { name: 'Dic la meva', projects: [5, 6] },
   { name: 'Treu la informació', projects: [7, 8, 9] },
   { name: "L'expedició", projects: [10, 11] }
@@ -371,6 +413,7 @@ R[9] = (idx, r) => {
 const trip = hard => (idx, r) => expedicio(r, idx < 8 ? TEXTOS[idx] : pick(r, TEXTOS), hard, idx);
 R[10] = trip(false);
 R[11] = trip(true);
+R[12] = cientifics;
 export function round(p, idx, rnd = Math.random) { return { items: (R[p] || R[0])(Math.min(9, Math.max(0, whole(idx))), rnd) }; }
 
 /* ---------- the progress ---------- */
@@ -454,7 +497,7 @@ function examPool(p, r) {
   }
 }
 export function exam(c, rnd) {
-  const ps = (CIRCLES[c] || CIRCLES[0]).projects, pools = ps.map(p => examPool(p, rnd)), out = [];
+  const ps = (CIRCLES[c] || CIRCLES[0]).projects.filter(p => !PROJECTS[p].extra), pools = ps.map(p => examPool(p, rnd)), out = [];
   for (let k = 0; out.length < 6; k++) { const j = k % ps.length; const it = pools[j].shift(); if (it) out.push({ ...it, p: ps[j] }); else pools[j] = examPool(ps[j], rnd); }
   return shuffle(out, rnd);
 }

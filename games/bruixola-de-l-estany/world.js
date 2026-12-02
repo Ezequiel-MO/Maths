@@ -11,7 +11,9 @@ import { ETAPES } from './contingut.js';
 
 const TAU = Math.PI * 2, WY = -0.34, ISLE = 15, PLAZA = 4.9, CANAL = 6.6, RS = 10.4, RGEM = 4.45;
 export const RING = [45, 200, 330, 280, 130];
-const CIRC = [0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4];
+// the circle of each project, and where its crystal goes round the dial: the projects of a circle side by side (the 13th, added
+// later to circle 1, after the other three)
+const CIRC = [0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 1], ORDER = [0, 1, 2, 3, 4, 12, 5, 6, 7, 8, 9, 10, 11], NGEM = ORDER.length;
 const hsl = (h, s, l) => new THREE.Color().setHSL(((h % 360) + 360) % 360 / 360, s, l);
 const backOut = k => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
 const at = e => { const a = e * TAU / 6; return [RS * Math.sin(a), -RS * Math.cos(a)]; };
@@ -133,8 +135,8 @@ function build(canvas) {
   }
 
   /* ---------- the crystals of the projects ---------- */
-  const GEM = new THREE.OctahedronGeometry(0.34, 0), gems = Array.from({ length: 12 }, (_, i) => {
-    const a = (i + 0.5) / 12 * TAU, x = RGEM * Math.sin(a), z = -RGEM * Math.cos(a), h = RING[CIRC[i]];
+  const GEM = new THREE.OctahedronGeometry(0.34, 0), gems = Array.from({ length: NGEM }, (_, i) => {
+    const a = (ORDER.indexOf(i) + 0.5) / NGEM * TAU, x = RGEM * Math.sin(a), z = -RGEM * Math.cos(a), h = RING[CIRC[i]];
     fixed.add(mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.34, 10).translate(x, 0.17, z), goldD));
     const off = std(0x6F7F86, { roughness: 0.5, flatShading: true }), on = std(hsl(h, 0.8, 0.55), { roughness: 0.2, metalness: 0.1, flatShading: true, emissive: hsl(h, 0.85, 0.45), emissiveIntensity: 0.35 }), lit = std(hsl(h, 0.9, 0.62), { roughness: 0.15, flatShading: true, emissive: hsl(h, 0.95, 0.55), emissiveIntensity: 1.2 });
     const m = mesh(GEM, off, { at: [x, 0.72, z] }); m.userData.keep = true; scene.add(m);

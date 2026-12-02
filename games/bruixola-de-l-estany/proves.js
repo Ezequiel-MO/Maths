@@ -159,13 +159,13 @@ function pla(it, c) {
     T.clear();
     if (x.to === s) {
       card.disabled = true; card.classList.add('gone'); $('.inb', place).innerHTML = '<span class="mini">' + x.pic + ' ' + H(x.t) + '</span>'; place.classList.add('full');
-      c.again(place).add('pop'); c.blip(c.up(it.cards.length - left + 4)); if (!it.days) W.crewHop(s); c.spark(place, 200);
+      c.again(place).add('pop'); c.blip(c.up(it.cards.length - left + 4)); if (!it.days && !it.map) W.crewHop(s); c.spark(place, 200);
       if (--left === 0) c.good(place);
       return;
     }
-    shake(c, card); await c.bad(it.days ? 'Aquest dia no. Recorda l’ordre de les etapes i els dies de festa.' : 'Això no encaixa amb les pistes. Torna-les a llegir.', () => {});
+    shake(c, card); await c.bad(it.no || (it.days ? 'Aquest dia no. Recorda l’ordre de les etapes i els dies de festa.' : 'Això no encaixa amb les pistes. Torna-les a llegir.'), () => {});
   }, c.openAt);
-  c.hint(() => { const b = T.sel || box.querySelector('.dc:not(:disabled)'); if (!b) return ''; c.again($('.pslot[data-s="' + it.cards[+b.dataset.i].to + '"]', ans)).add('glow'); c.again(b).add('glow'); return 'Aquesta feina va al lloc que brilla.'; });
+  c.hint(() => { const b = T.sel || box.querySelector('.dc:not(:disabled)'); if (!b) return ''; c.again($('.pslot[data-s="' + it.cards[+b.dataset.i].to + '"]', ans)).add('glow'); c.again(b).add('glow'); return it.tip || 'Aquesta feina va al lloc que brilla.'; });
 }
 
 /* ---------- a conversation: three turns ---------- */

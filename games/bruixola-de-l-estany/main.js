@@ -37,7 +37,7 @@ const fanfare = () => chime([523, 659, 784, 1047, 1319]);
 const up = pentatonic(523);
 
 const HURRAY = ['Molt bé!', 'Genial!', 'Perfecte!', 'Fantàstic!', 'Ben vist!', 'Exacte!', 'Així es fa!', 'Bravo!'];
-const HUES = [45, 200, 15, 40, 190, 300, 330, 280, 120, 260, 150, 30];
+const HUES = [45, 200, 15, 40, 190, 300, 330, 280, 120, 260, 150, 30, 175];
 const RING = WRING;
 const again = e => { e.classList.remove('shake', 'pop', 'glow', 'flash'); void e.getBoundingClientRect(); return e.classList; };
 const spark = (e, h = 48) => { if (e) { const p = mid(e); FX.burst(p.x, p.y, h, 16, 130); } };

@@ -307,5 +307,6 @@ export const PRIMER = [
   'Una bona fitxa té poques paraules i la dada exacta.',
   "Abans de buscar, pensa: on ho trobaré? I després: què ens falta encara?",
   "Ara ho fas tot tu: un projecte sencer, de la primera pregunta fins a mirar enrere.",
-  "Els projectes de debò es compliquen. Quan passi un imprevist, pensa a quina etapa has de tornar."
+  "Els projectes de debò es compliquen. Quan passi un imprevist, pensa a quina etapa has de tornar.",
+  "El teu projecte de debò: científics de tots els continents. Imagina't cada dia del projecte: on sou, què faries i què diries?"
 ];
