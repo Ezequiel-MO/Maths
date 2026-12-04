@@ -1,5 +1,6 @@
 import { curs, whole, within, slots, at, int, shuffle, POINTS, VALID, EXAM_PASS, starsFor, exOf } from '../../shared/curs.js';
-// The rules and the data of the fractions game, with no page in it. Fourteen projects of ten levels, each level five fixed questions.
+// The rules and the data of the fractions game, with no page in it. Twenty projects of ten levels (fourteen of fractions, six of
+// percentages), each level five fixed questions.
 // It must keep importing from Node. A question is { mode, ... }; n over d is the fraction it is about:
 //   'equal'  three figures cut in d parts; the one in equal parts is at position `at`
 //   'paint'  choose n of the d parts of a figure           'name'  write the fraction a figure shows
@@ -13,6 +14,13 @@ import { curs, whole, within, slots, at, int, shuffle, POINTS, VALID, EXAM_PASS,
 //   'pct'    n/d as a percentage                           'dec'   choose the decimal that n/d is
 // shape is the figure: round ('pad' a lily pad, 'pizza', 'clock'), long ('bar' a walkway of planks, 'choc' a chocolate tablet),
 // 'jug' (filled from the bottom) or a group ('eggs' in a carton, 'bugs' fireflies). hide: no figure until a hint. story: what the frog says instead of the usual line.
+// The circle of the percentages has its own, about p per cent (of T things, when there is a quantity):
+//   'grid'   paint p of the hundred squares (n/d of them, when it has a fraction); taken the moment it is right, or checked when hide
+//   'seen'   write the per cent painted on the hundred squares      'rest'  write the per cent that is NOT painted
+//   'which'  choose the fraction (as 'f') or the decimal (as 'd') that p % is
+//   'asfr'   p % = N/d with N or d missing (`miss`)
+//   'slide'  a bar of d pieces that is T: fill it up to p % and see how much that is (val: up to an amount; sale: what is taken off and paid)
+//   'pof'    p % of T: write how many                                'chg'   T less p % (op '−') or plus p % (op '+'): write what comes out
 export const gcd = (a, b) => b ? gcd(b, a % b) : a;
 export const lcm = (a, b) => a * b / gcd(a, b);
 export const sign = (a, b, c, d) => a * d < c * b ? '<' : a * d > c * b ? '>' : '=';
@@ -39,6 +47,16 @@ function parse(txt) {
       case 'times': return { mode, k: v[0], n: v[1], d: v[2], hide };
       case 'of': return { mode, n: v[0], d: v[1], T: v[2], unit: String(v[3]), hide };
       case 'pct': case 'dec': return { mode, n: v[0], d: v[1], hide };
+      case 'grid': return { mode, pc: v[0], hide };
+      case 'gridf': return { mode: 'grid', pc: v[0] * 100 / v[1], n: v[0], d: v[1], hide };
+      case 'seen': case 'rest': return { mode, pc: v[0], hide };
+      case 'which': return { mode, pc: v[0], as: v[1], hide };
+      case 'asfr': return { mode, pc: v[0], d: v[1], miss: v[2], hide };
+      case 'slide': return { mode, pc: v[0], T: v[1], unit: String(v[2]), d: v[3] };
+      case 'sslide': return { mode: 'slide', pc: v[0], T: v[1], unit: String(v[2]), d: v[3], sale: true };
+      case 'vslide': return { mode: 'slide', pc: v[0] * 100 / v[1], T: v[1], unit: String(v[2]), d: v[3], val: true };
+      case 'pof': return { mode, pc: v[0], T: v[1], unit: String(v[2]), hide };
+      case 'off': case 'up': return { mode: 'chg', op: mode === 'off' ? '−' : '+', pc: v[0], T: v[1], unit: String(v[2]), hide };
     }
   };
   return { ...q(), ...story };
@@ -283,12 +301,110 @@ export const PROJECTS = [
       | join pizza 6 8 : Queden 6/8 de pizza. Simplifica-ho: ajunta parts i escriu la fracció.
       | of 2 3 90 min : La festa dura 2/3 de 90 minuts. Quants minuts dura?
       | cmp 3 5 5 8 h : 3/5 de got de suc o 5/8 de got: quina fracció és més gran?
-      | pct 9 10 : La festa ha estat un èxit: 9/10 dels jocs acabats. Quin tant per cent és?`])
+      | pct 9 10 : La festa ha estat un èxit: 9/10 dels jocs acabats. Quin tant per cent és?`]),
+  // the circle of the percentages: each project starts with levels where the child does and looks (the hundred squares, the bar)
+  proj('De cada cent', 'Tant per cent vol dir «de cada 100»', ['grid', 'seen', 'rest'],
+    ['Columnes de deu', 'grid 10 | grid 20 | grid 50 | grid 30 | grid 100'],
+    ['Més columnes', 'grid 40 | grid 60 | grid 70 | grid 90 | grid 80'],
+    ['Columnes i quadrets solts', 'grid 11 | grid 25 | grid 5 | grid 42 | grid 1'],
+    ['Quin tant per cent hi ha pintat?', 'seen 10 | seen 30 | seen 50 | seen 80 | seen 100'],
+    ['Columnes i solts', 'seen 25 | seen 15 | seen 42 | seen 75 | seen 99'],
+    ['Ben pocs', 'seen 1 | seen 5 | seen 9 | seen 3 | seen 12'],
+    ['Sense comptador', 'grid 20 h | grid 45 h | grid 75 h | grid 8 h | grid 61 h'],
+    ['El que no està pintat', 'rest 50 | rest 90 | rest 70 | rest 25 | rest 1'],
+    ['Cent de veritat', `seen 60 : L'àlbum té 100 cromos i la granota ja en té 60. Quin tant per cent de l'àlbum té?
+      | seen 35 : De 100 passes del camí, la granota n'ha fet 35. Quin tant per cent del camí porta?
+      | rest 80 : La bateria de la tauleta està al 80 %. Quin tant per cent li falta per estar plena?
+      | seen 7 : Un euro són 100 cèntims. Quin tant per cent d'un euro són 7 cèntims?
+      | rest 45 : De 100 nenúfars, 45 ja tenen flor. Quin tant per cent encara no en té?`],
+    ['Repte', 'grid 33 h | seen 67 | rest 40 h | grid 99 h | rest 85 h']),
+  proj('Tants per cent amics', 'El 50 %, el 25 % i el 10 % són fraccions que ja coneixes', ['grid', 'which', 'asfr', 'pct', 'seen'],
+    ['La meitat i els quarts', 'gridf 1 2 | gridf 1 4 | gridf 3 4 | gridf 2 4 | gridf 4 4'],
+    ['Desens i cinquens', 'gridf 1 10 | gridf 3 10 | gridf 1 5 | gridf 2 5 | gridf 7 10'],
+    ['Mira i tria', 'which 50 f | which 25 f | which 10 f | which 75 f | which 20 f'],
+    ['Del tant per cent a la fracció', 'asfr 50 2 D | asfr 25 4 D | asfr 10 10 D | asfr 20 5 D | asfr 75 4 N'],
+    ['De la fracció al tant per cent', 'pct 1 2 | pct 1 4 | pct 3 4 | pct 1 10 | pct 1 5'],
+    ['Més desens i cinquens', 'pct 3 10 | asfr 70 10 N | pct 2 5 | asfr 60 5 N | pct 9 10'],
+    ['Amb decimals', 'which 50 d | which 25 d | which 10 d | which 75 d | which 1 d'],
+    ['Tot, res i ben poc', 'seen 100 | seen 0 | asfr 1 100 D | which 5 d | pct 1 20'],
+    ['Sense dibuix', 'pct 1 2 h | asfr 25 4 D h | which 10 f h | pct 3 4 h | which 20 f h'],
+    ['Repte', 'asfr 40 5 N h | pct 4 5 h | which 75 d h | asfr 5 20 D h | pct 1 25 h']),
+  proj('La meitat, el desè i el quart', "El 50 %, el 10 % i el 25 % d'una quantitat", ['slide', 'pof'],
+    ['La barra: la meitat', 'slide 50 20 € 2 | slide 50 60 € 2 | slide 100 30 € 2 | slide 50 8 ous 2 | slide 50 100 cromos 2'],
+    ['La barra de deu trossos', 'slide 10 50 € 10 | slide 10 30 € 10 | slide 10 80 cromos 10 | slide 100 70 € 10 | slide 10 200 g 10'],
+    ['La barra de quatre trossos', 'slide 25 40 € 4 | slide 25 12 ous 4 | slide 50 12 ous 4 | slide 25 100 g 4 | slide 100 20 € 4'],
+    ['El 50 % és la meitat', 'pof 50 10 € | pof 50 40 € | pof 50 24 cromos | pof 50 100 g | pof 50 70 km'],
+    ['Meitats més grans', 'pof 50 30 € | pof 50 90 cromos | pof 50 120 g | pof 50 500 g | pof 50 46 km'],
+    ['El 10 % és un desè', 'pof 10 50 € | pof 10 20 € | pof 10 80 cromos | pof 10 100 g | pof 10 10 km'],
+    ['Desens més grans', 'pof 10 250 g | pof 10 120 km | pof 10 300 € | pof 10 990 g | pof 10 1000 g'],
+    ['El 25 % és un quart', 'pof 25 20 € | pof 25 40 € | pof 25 100 g | pof 25 8 ous | pof 25 60 min'],
+    ['Quin truc toca?', 'pof 50 16 ous | pof 10 60 € | pof 25 80 cromos | pof 50 300 g | pof 25 200 g'],
+    ['Sense dibuix', 'pof 50 64 € h | pof 10 450 g h | pof 25 120 km h | pof 100 37 € h | pof 25 400 g h']),
+  proj('Tants per cent a mida', 'Del 10 % surten el 20 %, el 30 % i el 5 %', ['slide', 'pof'],
+    ['La barra, de deu en deu', 'slide 20 50 € 10 | slide 30 50 € 10 | slide 40 20 € 10 | slide 60 30 cromos 10 | slide 90 10 km 10'],
+    ['La barra: tres quarts', 'slide 75 40 € 4 | slide 75 20 cromos 4 | slide 75 100 g 4 | slide 75 12 ous 4 | slide 75 60 min 4'],
+    ['La barra de vint trossos', 'slide 5 40 € 20 | slide 5 100 g 20 | slide 15 40 € 20 | slide 5 60 km 20 | slide 15 20 € 20'],
+    ['El 20 % és dos cops el 10 %', 'pof 20 50 € | pof 20 30 € | pof 20 10 km | pof 20 80 cromos | pof 20 200 g'],
+    ['El 30 %, el 40 %, el 70 %', 'pof 30 50 € | pof 30 20 cromos | pof 40 60 km | pof 70 10 € | pof 60 50 g'],
+    ['El 5 % és la meitat del 10 %', 'pof 5 40 € | pof 5 60 € | pof 5 20 cromos | pof 5 200 g | pof 5 100 km'],
+    ['El 75 % són tres quarts', 'pof 75 40 € | pof 75 20 cromos | pof 75 8 ous | pof 75 100 g | pof 75 60 min'],
+    ['El 15 % és el 10 % més el 5 %', 'pof 15 40 € | pof 15 20 € | pof 15 60 km | pof 15 200 g | pof 15 100 cromos'],
+    ["L'1 % és un centè", 'pof 1 300 € | pof 1 100 g | pof 1 500 km | pof 2 300 g | pof 3 200 €'],
+    ['Repte sense dibuix', 'pof 20 40 € h | pof 30 70 km h | pof 5 80 cromos h | pof 75 80 € h | pof 15 60 g h']),
+  proj('Rebaixes i augments', 'El que es descompta, el que es paga i el que puja', ['slide', 'rest', 'pof', 'chg'],
+    ["L'etiqueta de rebaixes", 'sslide 50 20 € 2 | sslide 50 60 € 2 | sslide 10 50 € 10 | sslide 10 30 € 10 | sslide 25 40 € 4'],
+    ['Més etiquetes', 'sslide 20 50 € 10 | sslide 30 10 € 10 | sslide 25 80 € 4 | sslide 40 20 € 10 | sslide 75 40 € 4'],
+    ['Quin tant per cent es paga?', `rest 50 : Rebaixes del 50 %: el tros pintat és el descompte. Quin tant per cent del preu es paga?
+      | rest 10 : Descompte del 10 %: és el tros pintat. Quin tant per cent del preu es paga?
+      | rest 25 : Descompte del 25 %. Quin tant per cent del preu es paga?
+      | rest 20 : Descompte del 20 %. Quin tant per cent del preu es paga?
+      | rest 30 : Descompte del 30 %. Quin tant per cent del preu es paga?`],
+    ['Quant es descompta?', `pof 50 30 € : Un joc de 30 € està rebaixat un 50 %. Quants euros es descompten?
+      | pof 10 50 € : Uns patins de 50 € tenen un 10 % de descompte. Quants euros es descompten?
+      | pof 25 20 € : Una samarreta de 20 € està rebaixada un 25 %. Quants euros es descompten?
+      | pof 20 40 € : Una motxilla de 40 € té un 20 % de descompte. Quants euros es descompten?
+      | pof 10 90 € : Una bici de 90 € té un 10 % de descompte. Quants euros es descompten?`],
+    ['A meitat de preu', 'off 50 20 € | off 50 60 € | off 50 30 € | off 50 8 € | off 50 100 €'],
+    ['Un 10 % menys', 'off 10 50 € | off 10 20 € | off 10 30 € | off 10 100 € | off 10 80 €'],
+    ['Un 25 % o un 20 % menys', 'off 25 40 € | off 25 20 € | off 20 50 € | off 20 30 € | off 25 80 €'],
+    ['Ara puja!', `up 10 50 cm : Una planta de 50 cm creix un 10 %. Quants centímetres fa ara?
+      | up 50 20 € : Una entrada de 20 € s'apuja un 50 %. Quants euros val ara?
+      | up 10 30 € : El sopar val 30 € i s'hi afegeix un 10 % de propina. Quants euros es paguen?
+      | up 25 40 g : Una bossa de pipes de 40 g ara en porta un 25 % més. Quants grams porta?
+      | up 20 10 km : La cursa de 10 km s'allarga un 20 %. Quants quilòmetres fa ara?`],
+    ['A la botiga', `off 20 40 € : Una motxilla de 40 € amb un 20 % de descompte. Quants euros es paguen?
+      | pof 25 60 € : Unes vambes de 60 € estan rebaixades un 25 %. Quants euros es descompten?
+      | off 25 60 € : I quants euros es paguen per les vambes de 60 € amb el 25 % de descompte?
+      | up 10 20 € : Un llibre de 20 € s'apuja un 10 %. Quants euros val ara?
+      | off 50 70 € : Últim dia de rebaixes: un patinet de 70 € a meitat de preu. Quants euros es paguen?`],
+    ['Repte sense dibuix', 'off 50 90 € h | off 10 70 € h | up 20 50 € h | off 25 60 € h | up 10 200 g h']),
+  proj('Quin tant per cent és?', "D'un tros i el total, al tant per cent", ['slide', 'pct', 'pof', 'chg', 'rest'],
+    ['La barra, al revés', 'vslide 10 20 € 2 | vslide 5 50 € 10 | vslide 10 40 € 4 | vslide 30 40 € 4 | vslide 6 20 cromos 10'],
+    ['Més barres', 'vslide 20 200 g 10 | vslide 15 20 € 4 | vslide 9 30 km 10 | vslide 2 40 € 20 | vslide 12 60 min 10'],
+    ['De cada 100 i de cada 10', 'pct 37 100 | pct 3 10 | pct 80 100 | pct 7 10 | pct 10 10'],
+    ['De cada 50 i de cada 20', 'pct 25 50 | pct 10 50 | pct 5 20 | pct 3 20 | pct 49 50'],
+    ['De cada 25, de cada 5 i de cada 4', 'pct 5 25 | pct 2 5 | pct 3 4 | pct 10 25 | pct 4 5'],
+    ["L'examen", `pct 8 10 : Un examen de 10 preguntes, i 8 de ben fetes. Quin tant per cent és?
+      | pct 15 20 : De 20 preguntes, 15 de ben fetes. Quin tant per cent és?
+      | pct 45 50 : De 50 paraules del dictat, 45 de ben escrites. Quin tant per cent és?
+      | pct 20 25 : De 25 llançaments a cistella, 20 a dins. Quin tant per cent és?
+      | pct 4 4 : De 4 problemes, 4 de ben resolts. Quin tant per cent és?`],
+    ['De cada 200 i de cada 300', 'pct 100 200 | pct 50 200 | pct 20 200 | pct 150 300 | pct 30 300'],
+    ['Primer simplifica', 'pct 6 12 | pct 12 48 | pct 9 12 | pct 8 40 | pct 30 60'],
+    ['Tants per cent de veritat', `rest 65 h : La bateria de la tauleta està al 65 %. Quin tant per cent s'ha gastat?
+      | pof 60 300 g : L'etiqueta d'un jersei de 300 g diu «60 % cotó». Quants grams de cotó porta?
+      | pct 12 48 : Dels 48 cromos de la col·lecció, 12 són repetits. Quin tant per cent és?
+      | off 20 50 € : Uns auriculars de 50 € amb un 20 % de descompte. Quants euros es paguen?
+      | pct 18 20 : La descàrrega del joc porta 18 de 20 GB. Quin tant per cent és?`],
+    ['La gran final', 'pof 25 200 g h | off 10 90 € h | pct 18 24 h | up 50 60 € h | rest 35 h'])
 ];
 
 /* ---------- answers ---------- */
 // the answer is typed as a fraction, typed as one number, built on the figure and checked, or picked with one touch
-export const kindOf = q => ({ name: 'frac', join: 'frac', mix: 'frac', cut: 'num', fill: 'num', imp: 'num', times: 'num', of: 'num', pct: 'num', paint: 'check', equal: 'pick', cmp: 'pick', same: 'pick', dec: 'pick' })[q.mode]
+export const kindOf = q => ({ name: 'frac', join: 'frac', mix: 'frac', cut: 'num', fill: 'num', imp: 'num', times: 'num', of: 'num', pct: 'num', paint: 'check', equal: 'pick', cmp: 'pick', same: 'pick', dec: 'pick',
+  seen: 'num', rest: 'num', asfr: 'num', pof: 'num', chg: 'num', which: 'pick', slide: 'do' })[q.mode]
+  // the hundred squares and the bar are done and looked at ('do': taken the moment they are right); a hidden counter is checked
+  || (q.mode === 'grid' ? (q.hide ? 'check' : 'do') : null)
   || (q.mode === 'line' ? (q.ask === 'read' ? 'frac' : 'check') : q.D ? 'num' : 'frac');
 // a sum or a difference over the lowest denominator both fractions can have: [what comes out, that denominator, a over it, c over it]
 export function sumOf(q) { const L = lcm(q.b, q.d), A = q.a * L / q.b, C = q.c * L / q.d; return [q.op === '+' ? A + C : A - C, L, A, C]; }
@@ -299,6 +415,20 @@ export function decOpts(q) {
   wrong.splice((n + d) % 3, 0, ok);
   return wrong;
 }
+// the three fractions or decimals to choose from for p %: the right one and two that are tempting (1/25 for the 25 %, 2,5 for 0,25)
+export function whichOpts(q) {
+  const { pc: p } = q, g = gcd(p, 100), val = s => s.includes('/') ? s.split('/')[0] / s.split('/')[1] : +s.replace(',', '.'), wrong = [];
+  const ok = q.as === 'd' ? fmt(p / 100) : `${p / g}/${100 / g}`;
+  const tempt = q.as === 'd' ? [fmt(p / 10), fmt(p / 1000, 3)]
+    : [p > 1 ? `1/${p}` : '', p > 10 ? (p % 10 ? `${Math.floor(p / 10)}/${p % 10}` : `1/${p / 10}`) : '', '1/100', '1/10', '1/2'];
+  for (const c of tempt) if (c && wrong.length < 2 && val(c) !== val(ok) && !wrong.includes(c)) wrong.push(c);
+  wrong.splice((p / g + 100 / g + p) % 3, 0, ok);
+  return wrong;
+}
+// what p % of T is
+export const part = q => q.pc * q.T / 100;
+// the pieces a quantity is drawn in to take p % of it: halves, quarters, tenths or twentieths (0: a hundred, too many for a strip)
+export const piecesOf = q => q.pc === 100 ? (q.T % 10 ? 1 : 10) : [2, 4, 10, 20].find(d => q.pc * d % 100 === 0 && q.T % d === 0) || 0;
 // the right answer: a number, a sign, true or false, a decimal as text, or [numerator, denominator] ([wholes, numerator] for 'mix')
 export function want(q) {
   switch (q.mode) {
@@ -318,6 +448,12 @@ export function want(q) {
     case 'of': return q.T / q.d * q.n;
     case 'pct': return q.n * 100 / q.d;
     case 'dec': return deci(q.n, q.d);
+    case 'grid': case 'seen': case 'slide': return q.pc;
+    case 'rest': return 100 - q.pc;
+    case 'which': { const g = gcd(q.pc, 100); return q.as === 'd' ? fmt(q.pc / 100) : `${q.pc / g}/${100 / g}`; }
+    case 'asfr': return q.miss === 'D' ? q.d : q.pc * q.d / 100;
+    case 'pof': return part(q);
+    case 'chg': return q.op === '+' ? q.T + part(q) : q.T - part(q);
   }
 }
 // a sum written whole is right as any fraction that is worth the same
@@ -359,25 +495,45 @@ const GEN = [
   (r, i) => { const d = int(r, 2, 10); return { mode: 'of', n: i % 2 ? 1 : int(r, 1, d - 1), d, T: d * int(r, 2, 10), unit: one(r, ['€', 'ous', 'cromos', 'g', 'km', 'galetes']), hide: i >= 3 }; },
   (r, i) => { const [n, d] = low(r, 2, 9); return { mode: 'times', k: int(r, 2, 5), n, d, hide: i >= 3 }; },
   (r, i) => { const d = one(r, i % 2 ? [2, 4, 5, 10, 20, 25, 50] : [2, 4, 5, 10]); return { mode: i % 2 ? 'pct' : 'dec', n: int(r, 1, d - 1), d, hide: i >= 3 }; },
-  (r, i) => GEN[int(r, 3, 12)](r, i)
+  (r, i) => GEN[int(r, 3, 12)](r, i),
+  // the percentages; nothing here is only done and looked at ('do'), so an exam always asks
+  (r, i) => i % 3 === 0 ? { mode: 'grid', pc: int(r, 1, 99), hide: true } : i % 3 === 1 ? { mode: 'seen', pc: int(r, 1, 100) } : { mode: 'rest', pc: int(r, 1, 99), hide: i >= 3 },
+  (r, i) => { const p = one(r, [50, 25, 75, 10, 20, 5, 30, 40, 60, 70, 80, 90]), d = 100 / gcd(p, 100);
+    if (i % 3 === 0) return { mode: 'which', pc: p, as: one(r, ['f', 'd']), hide: true };
+    if (i % 3 === 1) return { mode: 'asfr', pc: p, d, miss: p === 100 / d ? 'D' : 'N', hide: true };
+    const e = one(r, [2, 4, 5, 10, 20, 25, 50]); return { mode: 'pct', n: int(r, 1, e - 1), d: e, hide: true }; },
+  (r, i) => { const p = one(r, [50, 10, 25]); return { mode: 'pof', pc: p, T: amount(r, p), unit: one(r, UNITS), hide: i >= 3 }; },
+  (r, i) => { const p = one(r, [20, 30, 40, 60, 70, 80, 90, 5, 15, 75, 1, 2]); return { mode: 'pof', pc: p, T: amount(r, p), unit: one(r, UNITS), hide: i >= 3 }; },
+  (r, i) => { if (i % 3 === 0) return { mode: 'rest', pc: 5 * int(r, 1, 19), hide: true };
+    const p = one(r, [50, 10, 25, 20]); return { mode: 'chg', op: i % 3 === 2 ? '+' : '−', pc: p, T: amount(r, p), unit: one(r, UNITS), hide: i >= 3 }; },
+  (r, i) => { if (i % 4 === 2) return GEN[int(r, 16, 18)](r, i + 1);
+    if (i % 4 === 0) { const [a, b] = one(r, [[1, 2], [1, 4], [3, 4], [1, 5], [2, 5]]), k = one(r, [3, 6, 12]); return { mode: 'pct', n: a * k, d: b * k, hide: true }; }
+    const d = one(r, [10, 20, 25, 50, 100, 200]); return { mode: 'pct', n: d === 200 ? 2 * int(r, 1, 100) : int(r, 1, d), d, hide: i >= 3 }; }
 ];
+// a quantity whose p % comes out whole with the trick that p asks for: the half, the quarter, the tenth, half the tenth or the hundredth
+const UNITS = ['€', 'g', 'km', 'cromos'];
+function amount(r, p) { return p === 50 ? 2 * int(r, 2, 50) : p === 25 || p === 75 ? 4 * int(r, 1, 25) : p % 10 === 0 ? 10 * int(r, 1, 10) : p % 5 === 0 ? 20 * int(r, 1, 10) : 100 * int(r, 1, 9); }
 // one question of project p that has not come out yet (seen is a Set of the ones that have) and that passes ok, a test; it carries p
 function draw(p, rnd, i, seen, ok = () => true) {
   for (let n = 0; ; n++) { const q = GEN[p](rnd, i + n), key = JSON.stringify({ ...q, at: 0 }); if (ok(q) && (n > 200 || !seen.has(key))) { seen.add(key); return { ...q, p }; } }
 }
 
 /* ---------- the cursus: circles, projects, marks ---------- */
-// Laid out as the cursus of 42 Barcelona, like the laboratory, the concert and the abacus: a Piscina to get in, a map of five
-// circles, a mark for each project, an exam for each circle, XP and badges.
+// Laid out as the cursus of 42 Barcelona, like the laboratory, the concert and the abacus: a Piscina to get in, a map of six
+// circles (five of fractions and one of percentages), a mark for each project, an exam for each circle, XP and badges.
 export const CIRCLES = [
   { name: 'Què és una fracció', projects: [0, 1, 2] },
   { name: "Comparar i passar de l'1", projects: [3, 4] },
   { name: 'Fraccions que valen el mateix', projects: [5, 6, 7, 8] },
   { name: 'Operacions', projects: [9, 10, 11] },
-  { name: 'Al món real', projects: [12, 13] }
+  { name: 'Al món real', projects: [12, 13] },
+  { name: 'Tants per cent', projects: [14, 15, 16, 17, 18, 19], free: true }
 ];
+// the circles of the fractions, each opened by the exam before it; the circle of the percentages is free: it opens with the Piscina,
+// so a child who is studying them does not have to finish the fractions first
+export const FRACTIONS = CIRCLES.filter(C => !C.free).length;
 // the progress of the cursus, the same in every game (shared/curs.js): the stars of each level are kept in lv
-const cursus = curs({ PROJECTS, CIRCLES, field: 'lv', badges: p => badges(p), BADGES: () => BADGES });
+const cursus = curs({ PROJECTS, CIRCLES, field: 'lv', alsoOpen: (p, c) => CIRCLES[c].free === true && p.piscina === true, badges: p => badges(p), BADGES: () => BADGES });
 export const { circleOf, noteOf, reached, validated, xpOf, levelText, isOpen, examOpen, levelIn, streakIn, rapidIn, examIn, sheetIn } = cursus;
 export { POINTS, VALID, EXAM_PASS, starsFor, exOf };
 // the three questions of the Piscina, the first challenges
@@ -405,9 +561,12 @@ export const BADGES = [
   { name: 'Ull de falcó', what: "Troba bé les errades d'un full." },
   { name: 'Deu fulls', what: "Corregeix bé deu fulls d'errades." },
   { name: 'Llampec', what: 'Encerta 12 preguntes en un repte llampec.' },
-  { name: 'Cursus complet', what: 'Supera els cinc exàmens.' }
+  { name: 'Cursus complet', what: 'Supera els cinc exàmens de les fraccions.' },
+  { name: 'Cent per cent', what: "Supera l'examen dels tants per cent." }
 ];
-export const badges = p => [p.piscina === true, validated(p).length > 0, PROJECTS.some((_, i) => noteOf(p, i) === 100), p.ratxa >= 10, p.fulls >= 1, p.fulls >= 10, p.rapid >= 12, p.exams.every(e => e === true)];
+// «Cursus complet» is still the five exams of the fractions: whoever had it keeps it
+export const badges = p => [p.piscina === true, validated(p).length > 0, PROJECTS.some((_, i) => noteOf(p, i) === 100), p.ratxa >= 10, p.fulls >= 1, p.fulls >= 10, p.rapid >= 12,
+  p.exams.slice(0, FRACTIONS).every(e => e === true), p.exams[FRACTIONS] === true];
 
 /* ---------- the exam, the lightning round and «Caça l'errada» ---------- */
 // Chance enters only through rnd (a function like Math.random).
@@ -486,6 +645,28 @@ export const SKIN = {
 const half = b => b % 2 ? `${(b - 1) / 2} i mig` : `${b / 2}`;
 const parts = n => n === 1 ? '1 part és' : `${n} parts són`;
 const whole1 = w => w === 1 ? '1 sencer' : `${w} sencers`;
+// a per cent with its article: «el 25 %», but «l'1 %» and «l'11 %» (u, onze); El() starts a sentence, del() and al() go after «de» and «a»
+export const el = p => `${p === 1 || p === 11 ? "l'" : 'el '}${p} %`;
+export const El = p => el(p).replace(/^./, c => c.toUpperCase());
+export const del = p => p === 1 || p === 11 ? `de l'${p} %` : `del ${p} %`;
+export const al = p => p === 1 || p === 11 ? `a l'${p} %` : `al ${p} %`;
+// p squares of the hundred, said as whole columns of ten and loose squares
+const heaps = p => { const c = Math.floor(p / 10), r = p % 10; return [c ? `${c} ${c === 1 ? 'columna' : 'columnes'} de 10` : '', r ? `${r} ${r === 1 ? 'quadret' : 'quadrets'}${c ? (r === 1 ? ' solt' : ' solts') : ''}` : ''].filter(Boolean).join(' i '); };
+// How p % of T is found from the per cents that are easy: [what to look for, the whole sum]. The 50 % is the half, the 25 % the half of the
+// half, the 10 % a tenth and the 1 % a hundredth; the others are built from those
+function trick(q) {
+  const { pc: p, T, unit: u } = q, x = part(q), end = `${el(p)} de ${T} ${u} ${x === 1 ? 'és' : 'són'} ${x} ${u}.`;
+  if (p === 100) return ['El 100 % és tot sencer.', `El 100 % és tot: ${T} ${u}.`];
+  if (p === 50) return [`El 50 % és la meitat. Quina és la meitat de ${T}?`, `El 50 % és la meitat, i ${T} ÷ 2 = ${x}: ${end}`];
+  if (p === 25) return ['El 25 % és un quart: la meitat de la meitat.', `La meitat de ${T} és ${T / 2}, i la meitat de ${T / 2} és ${x}: ${end}`];
+  if (p === 75) return ['El 75 % són tres quarts. Busca primer un quart, que és el 25 %.', `El 25 % és ${T} ÷ 4 = ${T / 4}, i 3 × ${T / 4} = ${x}: ${end}`];
+  if (p === 10) return [`El 10 % és un desè: reparteix ${T} en 10 parts iguals.`, `El 10 % és un desè, i ${T} ÷ 10 = ${x}: ${end}`];
+  if (p % 10 === 0) return [`Busca primer el 10 % de ${T}. ${El(p)} són ${p / 10} cops el 10 %.`, `El 10 % és ${T / 10}, i ${p / 10} × ${T / 10} = ${x}: ${end}`];
+  if (p === 5) return ['El 5 % és la meitat del 10 %. Busca primer el 10 %.', `El 10 % és ${T / 10}, i la meitat de ${T / 10} és ${x}: ${end}`];
+  if (p === 15) return ['El 15 % és el 10 % més el 5 %, que és la meitat del 10 %.', `El 10 % és ${T / 10} i el 5 % és ${T / 20}. I ${T / 10} + ${T / 20} = ${x}: ${end}`];
+  if (p === 1) return [`L'1 % és un centè: reparteix ${T} en 100 parts iguals.`, `L'1 % és un centè, i ${T} ÷ 100 = ${x}: ${end}`];
+  return [`Busca primer l'1 % de ${T}. ${El(p)} són ${p} cops l'1 %.`, `L'1 % és ${T / 100}, i ${p} × ${T / 100} = ${x}: ${end}`];
+}
 export function tipFor(q) {
   if (q.story) return q.story + (q.mode === 'cmp' ? ' Tria <, = o >.' : q.mode === 'same' ? ' Tria Sí o No.' : '');
   switch (q.mode) {
@@ -504,6 +685,17 @@ export function tipFor(q) {
     case 'times': return `${q.k} vegades ${q.n}/${q.d}: quantes parts d'1/${q.d} són?`;
     case 'of': return `Quant és ${q.n}/${q.d} de ${q.T} ${q.unit}?`;
     case 'pct': return `Quin tant per cent és ${q.n}/${q.d}? De cada 100, quants?`;
+    case 'grid': return (q.d ? `Pinta ${q.n}/${q.d} del quadre de cent i mira quin tant per cent surt` : `Pinta ${el(q.pc)} del quadre: ${q.pc} de cada 100 quadrets`)
+      + `. Toca el quadret on ha d'arribar${q.hide ? ' i després prem Comprova' : ''}.`;
+    case 'seen': return 'Quin tant per cent del quadre està pintat? Cada columna té 10 quadrets.';
+    case 'rest': return q.hide ? `Si ${el(q.pc)} està pintat, quin tant per cent queda sense pintar?` : 'Quin tant per cent del quadre NO està pintat?';
+    case 'which': return q.as === 'd' ? `Quin decimal és ${el(q.pc)}?` : `Quina fracció és ${el(q.pc)}?`;
+    case 'asfr': return `Escriu ${el(q.pc)} com una fracció: troba el número que falta.`;
+    case 'slide': return q.val ? `La barra sencera són ${q.T} ${q.unit}. Porta-la fins a ${part(q)} ${q.unit} i mira quin tant per cent és.`
+      : q.sale ? `Rebaixes ${del(q.pc)}! Porta la barra fins ${al(q.pc)} i mira què es descompta i què es paga.`
+      : `La barra sencera és el 100 %: ${q.T} ${q.unit}. Porta-la fins ${al(q.pc)} i mira quant és.`;
+    case 'pof': return `Quant és ${el(q.pc)} de ${q.T} ${q.unit}?`;
+    case 'chg': return q.op === '+' ? `${q.T} ${q.unit} i un ${q.pc} % més: quant fa ara?` : `${q.T} ${q.unit} amb un ${q.pc} % de descompte: quant queda?`;
     default: return `Quin decimal val el mateix que ${q.n}/${q.d}?`;
   }
 }
@@ -547,8 +739,36 @@ export function explain(q, deep, ans) {
     case 'times': return deep ? `${q.k} × ${n} = ${q.k * n}, i el de baix no canvia: ${q.k * n}/${d}.` : `${q.k} vegades ${n}/${d} és sumar ${n}/${d} ${q.k} cops. Les parts continuen sent de la mateixa mida.`;
     case 'of': { const each = q.T / d;
       return deep ? `${q.T} ÷ ${d} = ${each}${n > 1 ? `, i ${n} parts són ${n} × ${each} = ${each * n}` : ''}: ${each * n} ${q.unit}.` : `Primer reparteix ${q.T} en ${d} parts iguals: quant val una part?${n > 1 ? ` Després agafa'n ${n}.` : ''}`; }
-    case 'pct': { const k = 100 / d;
+    case 'pct': { const k = 100 / d, p = n * 100 / d, g = gcd(n, d);
+      // a total that does not go into 100 (48, 300): first the fraction is made smaller
+      if (100 % d) { const up = 100 / (d / g), h = d / 100;
+        if (d % 100 === 0 && n % h === 0) return deep ? `${n} ÷ ${h} = ${p} i ${d} ÷ ${h} = 100: ${n}/${d} = ${p}/100 = ${p} %.` : `Tant per cent vol dir «de cada 100». Divideix dalt i baix per ${h} i tindràs 100 a baix.`;
+        if (!deep) return 'Primer simplifica la fracció. Després busca la que val el mateix amb 100 a baix.';
+        return `${n} ÷ ${g} = ${n / g} i ${d} ÷ ${g} = ${d / g}: ${n}/${d} = ${n / g}/${d / g}${up > 1 ? ` = ${p}/100` : ''} = ${p} %.`; }
       return deep ? (d === 100 ? `${n}/100 ja és de cada 100: ${n} %.` : `${d} × ${k} = 100 i ${n} × ${k} = ${n * k}: ${n}/${d} = ${n * k}/100 = ${n * k} %.`) : 'Tant per cent vol dir «de cada 100». Busca la fracció equivalent amb 100 a baix.'; }
+    case 'grid': { const { pc: p } = q;
+      if (ans != null && ans !== p && deep) return `N'has pintat ${ans}. ${heaps(p)}: ${el(p)}.`;
+      if (d) return deep ? `100 ÷ ${d} = ${100 / d}${n > 1 ? `, i ${n} × ${100 / d} = ${p}` : ''}: ${n}/${d} del quadre són ${p} quadrets, ${el(p)}.` : `El quadre té 100 quadrets. Quants en són ${n}/${d}?`;
+      return deep ? `${heaps(p)}: ${p === 1 ? '1 de cada 100' : `${p} quadrets`}, ${el(p)}.` : `Tant per cent vol dir «de cada 100»: ${el(p)} ${p === 1 ? 'és 1' : `són ${p}`} dels 100 quadrets. Cada columna en té 10.`; }
+    case 'seen': return deep ? (q.pc ? `${heaps(q.pc)}: ${q.pc} de cada 100, ${el(q.pc)}.` : 'No hi ha cap quadret pintat: 0 de 100 és el 0 %.')
+      : 'Compta les columnes senceres, que tenen 10 quadrets cada una, i suma-hi els quadrets solts.';
+    case 'rest': if (ans === q.pc && q.pc !== 50) return `${El(q.pc)} és el tros pintat. Ara toca el que NO ho està.`;
+      return deep ? `Tot sencer és el 100 %, i 100 − ${q.pc} = ${100 - q.pc}: queda ${el(100 - q.pc)}.` : 'Tot sencer és el 100 %. Treu-ne el tros pintat.';
+    case 'which': { const { pc: p } = q, g = gcd(p, 100);
+      if (q.as === 'd') return deep ? `${p} % = ${p}/100, i ${p} ${p === 1 ? 'centèsim' : 'centèsims'} s'escriu ${fmt(p / 100)}.` : `${El(p)} ${p === 1 ? 'és 1' : `són ${p}`} de cada 100: ${p} ${p === 1 ? 'centèsim' : 'centèsims'}. Després de la coma van els desens i els centèsims.`;
+      if (ans === `1/${p}` && p > 1) return `Compte! 1/${p} seria partir en ${p} parts i agafar-ne una. ${El(p)} són ${p} parts de 100.`;
+      return deep ? `${p} % = ${p}/100${g > 1 ? `, i dividint dalt i baix per ${g} queda ${p / g}/${100 / g}` : ''}.` : `${El(p)} ${p === 1 ? 'és 1' : `són ${p}`} de cada 100: ${p}/100.${g > 1 ? ' Simplifica aquesta fracció.' : ''}`; }
+    case 'asfr': { const { pc: p } = q, k = 100 / d, N = p / k;
+      if (k === 1) return deep ? `Tant per cent vol dir «de cada 100»: ${p} % = ${p}/100.` : 'Tant per cent vol dir «de cada 100».';
+      if (deep) return `${p} ÷ ${k} = ${N} i 100 ÷ ${k} = ${d}: ${p} % = ${p}/100 = ${N}/${d}.`;
+      return q.miss === 'D' ? `${El(p)} és ${p}/100. A dalt, el ${p} s'ha dividit per ${k} per fer ${N}. Fes el mateix a baix.` : `${El(p)} és ${p}/100. A baix, el 100 s'ha dividit per ${k} per fer ${d}. Fes el mateix a dalt.`; }
+    case 'slide': { const each = q.T / d, step = 100 / d, m = q.pc / step;
+      if (q.val) return deep ? (m === 1 ? `Un sol tros ja val ${each} ${q.unit}: és ${el(step)}.` : `${m} trossos de ${each} ${q.unit} fan ${part(q)} ${q.unit}, i ${m} trossos són ${el(q.pc)}.`) : `Cada tros val ${each} ${q.unit}. Quants trossos calen per arribar a ${part(q)} ${q.unit}?`;
+      return deep ? (m === 1 ? `Omple un sol tros: és ${el(q.pc)}.` : `Omple ${m} trossos: ${m} × ${step} = ${q.pc}, ${el(q.pc)}.`) : `La barra té ${d} trossos iguals: cada tros és ${el(step)}.`; }
+    case 'pof': return trick(q)[deep ? 1 : 0];
+    case 'chg': { const x = part(q), plus = q.op === '+', end = plus ? q.T + x : q.T - x;
+      if (ans === x && x !== end) return plus ? `${x} ${q.unit} és el que puja. Falta sumar-ho a ${q.T}.` : `${x} ${q.unit} és el que es descompta. Falta treure-ho de ${q.T}.`;
+      return deep ? `${trick(q)[1]} I ${q.T} ${q.op} ${x} = ${end} ${q.unit}.` : plus ? `Primer busca ${el(q.pc)} de ${q.T}: és el que puja. Després suma-ho a ${q.T}.` : `Primer busca ${el(q.pc)} de ${q.T}: és el que es descompta. Després treu-ho de ${q.T}.`; }
     default: { const t = 10 % d ? 100 : 10, k = t / d;
       return deep ? `${d === t ? '' : `${n}/${d} = ${n * k}/${t}, i `}${n * k} ${t === 10 ? (n * k === 1 ? 'desè' : 'desens') : (n * k === 1 ? 'centèsim' : 'centèsims')} s'escriu ${deci(n, d)}.`
         : `Després de la coma van els desens i els centèsims. Busca la fracció equivalent amb ${t} a baix.`; }

@@ -4,7 +4,8 @@ import { pond } from '../../shared/fx.js';
 import { levelRow, wireLevels, panel } from '../../shared/sections.js';
 import { load, save as store } from '../../shared/progress.js';
 import { PROJECTS, CIRCLES, POOL, POINTS, VALID, EXAM_PASS, RAPID, ROOM, want, right, kindOf, sumOf, decOpts, cuts, tipFor, explain, starsFor,
-  clean, noteOf, reached, validated, levelText, isOpen, examOpen, circleOf, exOf, BADGES, badges, levelIn, streakIn, rapidIn, exam, examIn, sprint, sheet, sheetIn } from './logic.js';
+  clean, noteOf, reached, validated, levelText, isOpen, examOpen, circleOf, exOf, BADGES, badges, levelIn, streakIn, rapidIn, exam, examIn, sprint, sheet, sheetIn,
+  whichOpts, part, piecesOf, el, El } from './logic.js';
 import { cursusMap, badgeList } from '../../shared/mapa.js';
 import { SETTLE, ownPage, tokens, xpBar, soundButton, list, news, starRow, curtain } from '../../shared/shell.js';
 import { lineBoard, roundBoard, loadJsx } from './drag.js';
@@ -175,12 +176,59 @@ function hundred(q, lv) {
     <p class="cap${lv > 1 ? ' ok' : ''}">${lv > 1 ? `${p} de cada 100` : 'Cent quadrets: quants se n\'omplen?'}</p>`;
 }
 
+// The papers of the percentages. A hundred squares in columns of ten, the first n painted: with o.tap each square is a place to touch
+// (the squares fill up to it); o.left marks the ones that are not painted; o.small leaves room for a walkway over them
+const grid100 = (n, o = {}) => `<div class="grid100${o.small ? '' : ' big'}${o.tap ? ' tap' : ''}" role="img" aria-label="Cent quadrets, ${n} de pintats">${Array.from({ length: 100 }, (_, i) =>
+  `<i${o.tap ? ` data-i="${i}"` : ''}${i < n ? ' class="on"' : o.left ? ' class="left"' : ''}></i>`).join('')}</div>`;
+// one more and one less, for a finger that does not land on the square it wants
+const stepper = list => `<div class="tools">${list.map(([n, txt]) => `<button class="tool" data-n="${n}">${txt}</button>`).join('')}</div>`;
+// the hundred squares the child paints: n are painted now. The counter says how many, unless it is hidden (count: false)
+function paintGrid(q, n, o) {
+  return `${q.d ? barSvg('bar', q.d, i => i < q.n) : ''}${grid100(n, { tap: o.tap })}
+    <p class="cap${o.count && n === q.pc ? ' ok' : ''}">${o.count ? `${n} de 100 · <b>${n} %</b>` : 'Sense comptador: compta les columnes!'}</p>${o.tap ? stepper([[-10, '− 10'], [-1, '− 1'], [1, '+ 1'], [10, '+ 10']]) : ''}`;
+}
+// the hundred squares with p % painted, to read: what is painted, what is left, the fraction or the decimal it is
+function readGrid(q, lv) {
+  const p = q.pc, m = q.mode;
+  const cap = m === 'rest' ? (lv > 1 ? `100 − ${p} = ${100 - p}` : lv ? `Hi ha pintat ${el(p)}` : 'Tot el quadre és el 100 %')
+    : lv > 1 || m !== 'seen' ? `${p} de cada 100` : 'Cent quadrets: cada columna en té 10';
+  return `${m === 'asfr' && q.d <= 20 ? barSvg('bar', q.d, i => lv > 0 && i < p * q.d / 100) : ''}${grid100(p, { left: m === 'rest' && lv > 1, small: m === 'asfr' })}<p class="cap${lv > 1 ? ' ok' : ''}">${cap}</p>`;
+}
+// The bar that is the 100 % of a quantity, in d pieces: pos of them are filled. It says how much that is; a bar of sales says what is
+// taken off and what is paid, and a bar read the other way round has the amounts on its pieces and says the per cent
+function slideHtml(q, pos, tap) {
+  const { d, T, unit } = q, each = T / d, step = 100 / d, pc = pos * step, v = pos * each;
+  const mark = i => d > 10 && i % 2 === 0 ? '' : q.val ? (i + 1) * each : `${(i + 1) * step}${d > 10 ? '' : ' %'}`;
+  const cap = !pos ? "Toca la barra: fins on ha d'arribar?" : q.val ? `${v} ${unit} de ${T} ${unit}: <b>${el(pc)}</b>`
+    : q.sale ? `Es descompten <b>${v} ${unit}</b> · es paguen <b>${T - v} ${unit}</b>` : `${El(pc)} de ${T} ${unit}: <b>${v} ${unit}</b>`;
+  return `<div class="model"><p class="brace"><b>100 % = ${T} ${unit}</b></p>
+    <div class="cells${tap ? ' tap' : ''}${d > 10 ? ' fine' : ''}">${Array.from({ length: d }, (_, i) => `<button class="cell${i < pos ? (q.sale ? ' off' : ' on') : ''}" data-i="${i}"${tap ? '' : ' disabled'} aria-label="${q.val ? `${(i + 1) * each} ${unit}` : `${(i + 1) * step} %`}"><b>${mark(i)}</b></button>`).join('')}</div>
+    <p class="cap${pc === q.pc ? ' ok' : ''}">${cap}</p>${tap ? stepper([[-1, q.val ? `− ${each} ${unit}` : `− ${step} %`], [1, q.val ? `+ ${each} ${unit}` : `+ ${step} %`]]) : ''}</div>`;
+}
+// p % of a quantity as a strip in halves, quarters, tenths or twentieths: at help 1 every part says what it holds, at help 2 the sum is
+// written. A discount crosses out its parts and what is paid stays lit; a rise adds its parts after the strip. The 1 % is a hundred squares
+function amountHtml(q, lv) {
+  const d = piecesOf(q), x = part(q), { T, unit, pc } = q, plus = q.mode === 'chg' && q.op === '+', minus = q.mode === 'chg' && !plus;
+  if (!d) return `${grid100(lv ? pc : 0)}<p class="cap${lv > 1 ? ' ok' : ''}">${lv > 1 ? `${pc} × ${T / 100} = ${x} ${unit}` : lv ? `Cada quadret és l'1 %: ${T / 100} ${unit}` : `${T} ${unit} repartits en cent quadrets`}</p>`;
+  const n = pc * d / 100, each = T / d, step = 100 / d, parts = k => k === 1 ? '1 part' : `${k} parts`;
+  const cell = cls => `<span class="cell${cls}">${lv ? (T <= 24 ? '<i></i>'.repeat(each) : `<b>${each}</b>`) : '<b>?</b>'}</span>`;
+  const cells = Array.from({ length: d }, (_, i) => cell(minus ? (i >= d - n ? ' off' : ' on') : plus ? '' : i < n ? ' on' : '')).join('') + (plus ? cell(' more').repeat(n) : '');
+  const cap = lv === 1 ? `Cada part és ${el(step)}: ${each} ${unit}`
+    : minus ? (lv ? `${T} − ${x} = ${T - x} ${unit}` : `Es descompta ${el(pc)}: ${parts(n)} de ${d}`)
+    : plus ? (lv ? `${T} + ${x} = ${T + x} ${unit}` : `Puja ${el(pc)}: ${parts(n)} més`)
+    : lv ? `${parts(n)}: ${x} ${unit}` : d === 1 ? 'El 100 % és tot sencer' : `${d} parts iguals: cada una és ${el(step)}`;
+  // the brace of a rise is over the quantity only, not over the parts added after it
+  return `<div class="model"><p class="brace"${plus ? ` style="width:${(d / (d + n) * 100).toFixed(2)}%;align-self:flex-start"` : ''}><b>100 % = ${T} ${unit}</b></p><div class="cells${d + (plus ? n : 0) > 10 ? ' fine' : ''}">${cells}</div><p class="cap${lv > 1 ? ' ok' : ''}">${cap}</p></div>`;
+}
+// the modes of the percentages: all of them are drawn on paper, in the panel
+const PAPER = new Set(['grid', 'seen', 'rest', 'which', 'asfr', 'slide', 'pof', 'chg']);
+
 /* ---------- words ---------- */
 const KEYS = `<div class="keys">${[1, 2, 3, 4, 5, 'del', 6, 7, 8, 9, 0, 'ok'].map(k =>
   `<button class="key${k > -1 ? '' : ' ' + k}" data-k="${k}"${k === 'del' ? ' aria-label="Esborra"' : k === 'ok' ? ' aria-label="Comprova"' : ''}>${k === 'del' ? '⌫' : k === 'ok' ? '✓' : k}</button>`).join('')}</div>`;
 const HURRAY = ['Molt bé!', 'Perfecte!', 'Genial!', 'Quin salt!', 'Així es fa!'];
-const HUES = [140, 28, 195, 262, 318, 165, 210, 48, 285, 350, 120, 20, 230, 300];
-const RING = [140, 195, 262, 28, 318];   // the colour of each circle
+const HUES = [140, 28, 195, 262, 318, 165, 210, 48, 285, 350, 120, 20, 230, 300, 48, 12, 175, 250, 335, 95];
+const RING = [140, 195, 262, 28, 318, 48];   // the colour of each circle
 const F = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
 const fr = s => F(...String(s).split('/'));
 // after a new question comes up, touches are ignored for this long: a second tap on the button that was there must not answer it
@@ -203,6 +251,14 @@ function said(q) {
     case 'times': return `${q.k} × ${n}/${d} = ${w}/${d}. ${pick(HURRAY)}`;
     case 'of': return `${n}/${d} de ${q.T} ${q.unit} són ${w} ${q.unit}. ${pick(HURRAY)}`;
     case 'pct': return `${n}/${d} = ${w} %. ${pick(HURRAY)}`;
+    case 'grid': return d ? `${n}/${d} del quadre són ${q.pc} quadrets: ${el(q.pc)}!` : `${q.pc} de cada 100: ${el(q.pc)}. ${pick(HURRAY)}`;
+    case 'seen': return `${q.pc} de cada 100: ${el(q.pc)}. ${pick(HURRAY)}`;
+    case 'rest': return `100 − ${q.pc} = ${w}: ${el(w)}. ${pick(HURRAY)}`;
+    case 'which': return `${q.pc} % = ${w}. ${pick(HURRAY)}`;
+    case 'asfr': return `${q.pc} % = ${q.pc * d / 100}/${d}. ${pick(HURRAY)}`;
+    case 'slide': return q.val ? `${part(q)} ${q.unit} de ${q.T} ${q.unit} són ${el(q.pc)}!` : q.sale ? `Es descompten ${part(q)} ${q.unit} i es paguen ${q.T - part(q)} ${q.unit}.` : `${El(q.pc)} de ${q.T} ${q.unit} són ${part(q)} ${q.unit}!`;
+    case 'pof': return `${El(q.pc)} de ${q.T} ${q.unit} ${w === 1 ? 'és' : 'són'} ${w} ${q.unit}. ${pick(HURRAY)}`;
+    case 'chg': return `${q.T} ${q.op} ${part(q)} = ${w} ${q.unit}. ${pick(HURRAY)}`;
     default: return `${n}/${d} = ${w}. ${pick(HURRAY)}`;
   }
 }
@@ -255,7 +311,9 @@ addEventListener('keydown', e => {
 /* ---------- the map: a band for each circle, a button for each project and the exam of the circle at the end ---------- */
 const rings = c => `<svg viewBox="-15 -15 30 30" aria-hidden="true">${[14, 9, 4].map((r, i) => `<circle r="${r}" fill="none" stroke="hsl(${RING[c]} 60% 60%)" stroke-width="2.400" opacity="${2 - i <= c ? 1 : 0.25}"/>`).join('')}</svg>`;
 // the map of the cursus (shared/mapa.js): what it says of each project and exam, and the next thing to do
-const M = cursusMap({ prog: () => prog, L: { PROJECTS, CIRCLES, VALID, noteOf, isOpen, examOpen, reached, badges }, OPEN });
+const M = cursusMap({ prog: () => prog, L: { PROJECTS, CIRCLES, VALID, noteOf, isOpen, examOpen, reached, badges }, OPEN, skipShut: true });
+// the circle of the percentages, the free one: it is open from the Piscina on, and the map says so
+const FREE = CIRCLES.findIndex(C => C.free), fresh100 = () => CIRCLES[FREE].projects.every(i => prog.lv.slice(i * 10, i * 10 + 10).every(n => !n));
 let here = -1;   // the project just left: the map puts the focus back on its button
 function mapa() {
   fresh(); show('El mapa', false, 165); DBG.what = 'mapa';
@@ -264,10 +322,14 @@ function mapa() {
   const any = OPEN || validated(prog).length > 0, pane = $('#pane');
   M.screen({ root: pane, here, rings, ringAttr: c => ` style="--rh:${RING[c]}"`, pp: true,
     before: W.ok ? `<p class="grow">${growLine()}</p>` : '',
+    // until a level of the percentages has been played, a way straight down to their circle
+    top: fresh100() ? `<button class="link" id="to100">Nou: cercle ${FREE} · ${CIRCLES[FREE].name} ↓</button>` : '',
+    why: c => c === FREE ? '<p class="why free">Obert des del principi: no cal cap examen abans.</p>' : '',
     foot: got => `\n    <div class="extra"><button class="btn soft" id="full"${any ? '' : ' disabled title="Valida un projecte per obrir-lo"'}>Caça l'errada</button>
       <button class="btn soft" id="rapid"${any ? '' : ' disabled title="Valida un projecte per obrir-lo"'}>Repte llampec${prog.rapid ? ` · rècord ${prog.rapid}` : ''}</button>
       ${badgeList(BADGES, got)}</div>`,
-    open: i => level(i, M.nextLevel(i)), exam: examen, on: [['#full:not(:disabled)', full], ['#rapid:not(:disabled)', llampec]] });
+    open: i => level(i, M.nextLevel(i)), exam: examen, on: [['#full:not(:disabled)', full], ['#rapid:not(:disabled)', llampec],
+      ['#to100', () => $(`#rh${FREE}`).scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' })]] });
   // a project under the finger, or with the focus, lights its lily pad and says its name there; a pad of the pond opens its project
   const lit = e => { const b = e.target.closest?.('.proj[data-p]'); W.highlight(b ? +b.dataset.p : null); };
   pane.onpointerover = lit; pane.onfocusin = lit; pane.onpointerleave = () => W.highlight(null);
@@ -311,6 +373,7 @@ function board(o) {
   const row = (n, D, lab, o) => ({ D, on: set(D, i => i < n), lab, ...o });
   const manyFigs = (w, n, d) => [...Array.from({ length: w }, () => ({ D: d, on: set(d, () => true) })), ...(n ? [{ D: d, on: set(d, i => i < n) }] : [])];
   function field3d(lv) {
+    if (PAPER.has(q.mode)) return null;
     switch (q.mode) {
       case 'equal': return [{ s: 'fig', shape: q.shape, figs: [0, 1, 2].map(i => ({ D: q.d, on: set(q.d, () => false), w: i === q.at ? null : UNEVEN[i < q.at ? i : i - 1].slice(0, q.d) })), tap: busy ? null : 'pick', good: lab ? q.at : null }, ''];
       case 'paint': return [{ s: 'fig', shape: q.shape, figs: [{ D: q.d, on: set(q.d, i => lit.has(i)), hand: lit.size / q.d }], tap: busy ? null : 'part', lab }, ''];
@@ -361,6 +424,11 @@ function board(o) {
       case 'times': h = shown ? `<div class="many bars">${barSvg('bar', q.d, i => i < q.n).repeat(q.k)}</div>` : HIDDEN; break;
       case 'of': h = shown ? ofHtml(q, lv) : HIDDEN; break;
       case 'pct': case 'dec': h = shown ? hundred(q, lv) : HIDDEN; break;
+      // the squares and the bar are always there to be touched; the counter of the squares is what a question can hide
+      case 'grid': h = paintGrid(q, pos, { tap: !busy, count: shown }); break;
+      case 'slide': h = slideHtml(q, pos, !busy); break;
+      case 'seen': case 'rest': case 'which': case 'asfr': h = shown ? readGrid(q, lv) : HIDDEN; break;
+      case 'pof': case 'chg': h = shown ? amountHtml(q, lv) : HIDDEN; break;
       default: {
         if (!shown) { h = HIDDEN; break; }
         if (q.d > ROOM[q.shape]) { h = TOOMANY; break; }
@@ -388,8 +456,16 @@ function board(o) {
     if (!el.isConnected || q !== me || busy) return;
     if (got) live = got; else el.replaceWith(old);
   }
+  // The hundred squares and the bar fill up to the place touched. What is only done and looked at is taken the moment it is right
+  function fillTo(n) {
+    const max = q.mode === 'grid' ? 100 : q.d;
+    n = Math.max(0, Math.min(max, n)); if (n === pos) return;
+    tone(n > pos ? 740 : 440, 0, 0.1, 0.06); pos = n; drawField();
+    if (kindOf(q) === 'do' && pos * 100 / max === q.pc) submit(q.pc);
+  }
   // one more or one less: the frog one pad on, or one slice more chosen
   function nudge(s) {
+    if (q.mode === 'grid' || q.mode === 'slide') return fillTo(pos + s);
     // in the pond the frog's hop has its own sound
     if (q.mode === 'line') { from = pos; pos = Math.max(0, Math.min(q.d * q.max, pos + s)); if (!W.ok) tone(500 + 40 * pos, 0, 0.1, 0.06); if (live) return live.set(pos); }
     else { lit = upTo(Math.max(0, Math.min(q.d, lit.size + s))); tone(s > 0 ? 740 : 440, 0, 0.1, 0.06); if (live) return live.set(lit.size); }
@@ -405,13 +481,19 @@ function board(o) {
       : m === 'join' ? `${F(q.n, q.d)} = ${F(box(0), box(1))}` : m === 'imp' ? `${q.w}${q.n ? ' ' + F(q.n, q.d) : ''} = ${F(box(0), q.d)}`
       : m === 'mix' ? `${F(q.a, q.d)} = ${box(0)} ${F(box(1), q.d)}` : m === 'add' ? `${F(q.a, q.b)} ${q.op} ${F(q.c, q.d)} = ${q.D ? F(box(0), q.D) : F(box(0), box(1))}`
       : m === 'times' ? `${q.k} × ${F(q.n, q.d)} = ${F(box(0), q.d)}` : m === 'of' ? `${F(q.n, q.d)} de ${q.T} = ${box(0)} <small>${q.unit}</small>`
+      : m === 'grid' ? (q.d ? `${F(q.n, q.d)} del quadre` : `${q.pc} % del quadre`)
+      : m === 'seen' ? `Pintat: ${box(0)} %` : m === 'rest' ? `${q.story || q.hide ? 'La resta' : 'Sense pintar'}: ${box(0)} %` : m === 'which' ? `${q.pc} % = <i>?</i>`
+      : m === 'asfr' ? `${q.pc} % = ${F(q.miss === 'N' ? box(0) : q.pc * q.d / 100, q.miss === 'D' ? box(0) : q.d)}`
+      : m === 'slide' ? (q.val ? `${part(q)} <small>${q.unit}</small> de ${q.T}` : `${q.pc} % de ${q.T} <small>${q.unit}</small>`)
+      : m === 'pof' ? `${q.pc} % de ${q.T} = ${box(0)} <small>${q.unit}</small>` : m === 'chg' ? `${q.T} ${q.op} ${q.pc} % = ${box(0)} <small>${q.unit}</small>`
       : m === 'pct' ? `${F(q.n, q.d)} = ${box(0)} %` : `${F(q.n, q.d)} = <i>?</i>`;
   }
   function drawCtl() {
     const row = (list, c) => `<div class="choices" style="--c:${c}">${list.map(([v, txt, label]) => `<button class="key" data-pick="${v}"${label ? ` aria-label="${label}"` : ''}>${txt}</button>`).join('')}</div>`;
     ctl.innerHTML = typed() ? KEYS : kindOf(q) === 'check' ? '<button class="btn" id="chk">Comprova ✓</button>'
       : q.mode === 'cmp' ? row([['&lt;', '&lt;', 'Més petita'], ['=', '=', 'Iguals'], ['>', '>', 'Més gran']], 3)
-      : q.mode === 'same' ? row([['true', 'Sí'], ['false', 'No']], 2) : q.mode === 'dec' ? row(decOpts(q).map(v => [v, v]), 3) : '';
+      : q.mode === 'same' ? row([['true', 'Sí'], ['false', 'No']], 2) : q.mode === 'dec' ? row(decOpts(q).map(v => [v, v]), 3)
+      : q.mode === 'which' ? row(whichOpts(q).map(v => [v, v.includes('/') ? fr(v) : v]), 3) : '';
   }
   // the lily pads of the lane, one per question, and the frog on the one being asked
   function drawLane() {
@@ -490,9 +572,9 @@ function board(o) {
     if (over) return;
     if (busy) { if (key === 'ok') $('#go')?.click(); return key === 'up' || key === 'down' ? false : undefined; }
     const kind = kindOf(q);
-    if (key === 'up' || key === 'down') { if (kind !== 'check' || busy) return false; return nudge(key === 'up' ? 1 : -1); }
+    if (key === 'up' || key === 'down') { if (kind !== 'check' && kind !== 'do' || performance.now() < openAt) return false; return nudge(key === 'up' ? 1 : -1); }
     if (kind === 'check') { if (key === 'ok') $('#chk').click(); return; }
-    if (kind === 'pick') return;
+    if (kind === 'pick' || kind === 'do') return;
     if (key === 'ok') {
       if (!buf[slot]) return;
       if (kind === 'frac' && !(buf[0] && buf[1])) { slot = buf[0] ? 1 : 0; return drawAsk(); }
@@ -522,12 +604,15 @@ function board(o) {
   };
   field.onclick = e => {
     if (busy || over) return;
-    const tl = e.target.closest('[data-t]'), opt = e.target.closest('[data-pick]'), part = e.target.closest('[data-i]');
+    const tl = e.target.closest('[data-t]'), opt = e.target.closest('[data-pick]'), part = e.target.closest('[data-i]'), nb = e.target.closest('[data-n]');
     if (tl) return tool(+tl.dataset.t);
     if (opt) return submit(opt.dataset.pick);
+    // the squares and the bar wait like an answer does: the tap that answered the question before must not move them
+    if (nb) { if (performance.now() >= openAt) nudge(+nb.dataset.n); return; }
     if (!part) return;
     const i = +part.dataset.i;
-    if (q.mode === 'paint') tapPart(i);
+    if (q.mode === 'grid' || q.mode === 'slide') { if (performance.now() >= openAt) fillTo(pos === i + 1 ? i : i + 1); }
+    else if (q.mode === 'paint') tapPart(i);
     else if (q.mode === 'line' && q.ask === 'put') { from = pos; pos = i; tone(500 + 40 * i, 0, 0.1, 0.06); drawField(); }
   };
   // a part of the figure touched: a jug fills from the bottom up to the mark touched; anything else is chosen part by part
@@ -575,7 +660,7 @@ function piscina() {
       // the party of the pond lights up
       if (W.ok) { W.rest(); worldState(); W.go('map'); W.festa(); }
       endPanel(`<h2>Piscina acabada!</h2><p class="lead go">+50 XP · ja ets dins del cursus de les fraccions</p>${news(got)}
-        <p class="lead">Al mapa hi ha cinc cercles. Valida els projectes d'un cercle i supera'n l'examen per obrir el següent.</p><button class="btn" id="nx">Obre el mapa</button>`);
+        <p class="lead">Al mapa hi ha cinc cercles de fraccions: valida els projectes d'un cercle i supera'n l'examen per obrir el següent. El cercle dels tants per cent ja és obert.</p><button class="btn" id="nx">Obre el mapa</button>`);
       $('#nx').onclick = () => mapa();
     } });
 }
@@ -624,7 +709,7 @@ function examen(c) {
       if (W.ok) { if (r.first) W.lantern(c); else { W.rest(); worldState(); W.go('map'); } }
       endPanel(`<h2>${r.good ? 'Examen superat!' : 'Encara no!'}</h2><p class="score">${r.score} de ${qs.length}</p>
         <p class="lead${r.good ? ' go' : ''}">${r.good ? `Superat ✓${r.gain ? ` · +${r.gain} XP` : ' · 0 XP: ja el tenies superat.'}` : r.score >= EXAM_PASS ? "Molt bé! Però l'examen només compta amb tots els projectes del cercle validats." : `Per superar l'examen calen ${EXAM_PASS} de ${qs.length}.`}</p>
-        ${r.first ? `<p class="lead go">${c < CIRCLES.length - 1 ? `S'ha obert el cercle ${c + 1}: ${CIRCLES[c + 1].name}.` : 'Has acabat el cursus de les fraccions!'}</p>` : ''}
+        ${r.first ? `<p class="lead go">${c === FREE ? 'Ja domines els tants per cent!' : c + 1 < FREE ? `S'ha obert el cercle ${c + 1}: ${CIRCLES[c + 1].name}.` : 'Has acabat el cursus de les fraccions!'}</p>` : ''}
         ${r.redo.length ? `<p class="lead">Per repassar: ${list(r.redo.map(i => PROJECTS[i].name))}.</p>` : ''}${news(r.news)}
         <button class="btn" id="bk">Torna al mapa</button><button class="link" id="rp">Un altre examen</button>`);
       $('#bk').onclick = () => mapa(); $('#rp').onclick = () => examen(c);
