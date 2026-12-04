@@ -1,5 +1,6 @@
 import { curs, whole, within, slots, at, int, shuffle, POINTS, VALID, EXAM_PASS, starsFor, exOf } from '../../shared/curs.js';
 import { VOCAB, W, inGroup, numWord, an, plural, PEOPLE, FACTS, LOVES, ROLES, TOPICS, TEXTS, SENTENCES, TASKS, SLIPS, HELLO, ABOUT, YESNO, KIN, DAYS, THEMES, SLIPS3 } from './content.js';
+import { ROBOT_ROUNDS, ROBOT_PROJECTS } from './robot.js';
 // The rules and the rounds of «L'estany parla anglès», with no page in it. Every level is a round of a few questions, like the parts of
 // the English test of the «avaluació de diagnòstic» of 4t: listen and choose the picture, listen and say TRUE or FALSE, listen and do,
 // read a text with headings and answer, and write a word or a sentence. Chance enters only through rnd; it must keep importing from Node.
@@ -386,7 +387,10 @@ const R = [
       lookAns(r, pick(r, WEA), WEA, "What's the weather like?", weather), whoItem(r, pick(r, KIN)), (k => sayWord(r, k, CLOCKS, `It's ${W[k].word}.`))(pick(r, CLOCKS))]) };
   },
   // 7 · Theme day: a theme a level, and a surprise one at the end; from level 7 on Listening 2 is heard whole, as in the test
-  (idx, r) => themeRound(r, idx < THEMES.length ? THEMES[idx] : pick(r, THEMES), idx >= 6)
+  (idx, r) => themeRound(r, idx < THEMES.length ? THEMES[idx] : pick(r, THEMES), idx >= 6),
+  // 8, 9, 10 · the robot learns English (robot.js): it and them, orders, he, she, it, they, am, is, are, questions. Each round also
+  // brings say, the rule of its level
+  ...ROBOT_ROUNDS
 ];
 // the round of level idx of project p, drawn with rnd
 export function round(p, idx, rnd = Math.random) { return (R[p] || R[0])(Math.min(9, Math.max(0, whole(idx))), rnd); }
@@ -405,13 +409,15 @@ export const PROJECTS = [
   { name: 'Reading', sub: 'Llegeix i respon', icon: '📖', levels: lv([...TEXTS.short.map(t => t.title), ...TEXTS.medium.map(t => t.title), ...TEXTS.long.slice(0, 4).map(t => t.title)]) },
   { name: 'Write it!', sub: 'Lletres i frases', icon: '✏️', levels: lv(['Three letters', 'Short words', 'Long words', 'Short sentences', 'Sentences', 'Long sentences', 'Write like the test', 'Write like the test', 'Write like the test', 'Write like the test']) },
   { name: 'Ask and answer', sub: 'Preguntes i respostes', icon: '💬', levels: lv(['Hello! How are you?', 'All about you', 'Have you got...?', 'Can you...?', 'Do you like...?', "What's the weather like?", 'My family', 'What time is it?', 'A conversation', 'Review']) },
-  { name: 'Theme day', sub: 'Un tema, com a la prova', icon: '🗓️', levels: lv([...THEMES.map(t => t.name), 'Surprise theme!']) }
+  { name: 'Theme day', sub: 'Un tema, com a la prova', icon: '🗓️', levels: lv([...THEMES.map(t => t.name), 'Surprise theme!']) },
+  ...ROBOT_PROJECTS.map(P => ({ ...P, levels: lv(P.levels) }))
 ];
 export const CIRCLES = [
   { name: 'Primeres paraules', projects: [0, 1] },
   { name: 'Escolta!', projects: [2, 3] },
   { name: 'Llegeix i escriu', projects: [4, 5] },
-  { name: 'Converses i temes', projects: [6, 7] }
+  { name: 'Converses i temes', projects: [6, 7] },
+  { name: 'El robot aprèn anglès', projects: [8, 9, 10] }
 ];
 const count = a => a.filter(Boolean).length;
 const cursus = curs({ PROJECTS, CIRCLES, field: 'stars', lists: ['words'], badges: p => badges(p), BADGES: () => BADGES, xpExtra: p => 2 * count(p.words) + 5 * p.best });
@@ -423,9 +429,9 @@ export const mockIn = cursus.keep('best');
 export const POOL = [{ title: 'Escolta i toca', p: 0, idx: 0, n: 4 }, { title: 'TRUE o FALSE', p: 3, idx: 0, n: 4 }, { title: 'Llegeix i toca', p: 1, idx: 6, n: 3 }];
 export const pool = (k, rnd = Math.random) => { const P = POOL[k] || POOL[0]; return round(P.p, P.idx, rnd).items.slice(0, P.n); };
 
-// What is saved is facts only: { so, stars[80], piscina, exams[4], fulls, ratxa, best, proves, words[...] }. words keeps a boolean per word of
+// What is saved is facts only: { so, stars[110], piscina, exams[5], fulls, ratxa, best, proves, words[...] }. words keeps a boolean per word of
 // VOCAB, in its order (the album). Marks, XP, level and badges are worked out, never stored. A save from before circle 3 (stars[60],
-// exams[3], fewer words) keeps all it had: the new places come empty.
+// exams[3], fewer words) or before circle 4 (stars[80], exams[4]) keeps all it had: the new places come empty.
 export function clean(d) {
   const o = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
   const stars = slots(o.stars, PROJECTS.length * 10).map(s => within(s, 3));
@@ -457,11 +463,13 @@ export const BADGES = [
   { name: 'Tots els projectes', what: 'Valida els sis projectes.' },
   { name: 'English expert', what: 'Supera els tres exàmens.' },
   { name: 'Bona conversa', what: "Supera l'examen del cercle 3." },
-  { name: '150 paraules', what: "Posa 150 paraules a l'àlbum." }
+  { name: '150 paraules', what: "Posa 150 paraules a l'àlbum." },
+  { name: 'El robot parla anglès', what: "Supera l'examen del cercle 4." }
 ];
 // «Tots els projectes» and «English expert» keep what they were: the six projects and the three exams of the first circles
 export const badges = p => [p.piscina === true, p.fulls >= 1, PROJECTS.some((_, i) => noteOf(p, i) === 100), p.ratxa >= 15, count(p.words) >= 50, count(p.words) >= 100,
-  p.proves >= 1, p.best >= 10, p.best >= 18, PROJECTS.slice(0, 6).every((_, i) => noteOf(p, i) >= VALID), p.exams.slice(0, 3).every(e => e === true), p.exams[3] === true, count(p.words) >= 150];
+  p.proves >= 1, p.best >= 10, p.best >= 18, PROJECTS.slice(0, 6).every((_, i) => noteOf(p, i) >= VALID), p.exams.slice(0, 3).every(e => e === true), p.exams[3] === true, count(p.words) >= 150,
+  p.exams[4] === true];
 
 /* ---------- the exam of a circle ---------- */
 // Six different levels of the projects of circle c, at least one of each project, in a random order; each { title, p, idx }

@@ -34,14 +34,19 @@ window.__radio = ST;
 const FX = ST.ok ? { burst() {}, celebrate: n => ST.celebrate(n >= 16 ? 3 : n >= 8 ? 2 : 1), mood() {} } : pond(tone);
 ST.hear({ tone: click, chime });
 // the studio as the progress has it: a balloon for each project validated, a light of the antenna for each exam passed, the frog awake after the Piscina
-const worldState = () => ST.state({ piscina: prog.piscina || OPEN, valid: PROJECTS.map((_, i) => i).filter(i => OPEN || noteOf(prog, i) >= VALID), exams: CIRCLES.map((_, c) => c).filter(c => OPEN || prog.exams[c]) });
+// The robot of circle 4 stands on the stage once that circle is open; in its levels and its exam (lead) it is the one who answers
+const worldState = (lead = false) => {
+  ST.state({ piscina: prog.piscina || OPEN, valid: PROJECTS.map((_, i) => i).filter(i => OPEN || noteOf(prog, i) >= VALID), exams: CIRCLES.map((_, c) => c).filter(c => OPEN || prog.exams[c]) });
+  ST.robot(lead ? 'lead' : OPEN || isOpen(prog, ROBOT_C) ? 'on' : 'off');
+};
+const ROBOT_C = 4;
 const blip = (f = 660) => click(f, 0, 0.08, 0.06);
 const buzz = () => click(150, 0, 0.3, 0.12, 'triangle');
 const fanfare = () => chime([523, 659, 784, 1047, 1319]);
 const up = pentatonic(523);
 
 const HURRAY = ['Well done!', 'Great!', 'Super!', 'Fantastic!', 'Brilliant!', 'Yes!', 'Perfect!', 'Good job!'];
-const HUES = [45, 200, 330, 140, 262, 20, 170, 300];
+const HUES = [45, 200, 330, 140, 262, 20, 170, 300, 195, 95, 230];
 const again = e => { e.classList.remove('shake', 'pop'); void e.getBoundingClientRect(); return e.classList; };
 const spark = (e, h = 48) => { if (e) { const p = mid(e); FX.burst(p.x, p.y, h, 16, 130); } };
 const H = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -196,7 +201,8 @@ function ask(it, env) {
     let prompt = '';
     if (it.big) prompt += `<div class="big">${picHtml(it.big)}</div>`;
     if (it.monster) prompt += `<div class="big mon">${monster(it.monster)}</div>`;
-    if (it.show) prompt += `<p class="show${it.k === 'tf' ? ' sent' : ''}">${it.num ? `<b>${it.num}.</b> ` : ''}${wordsOf(it.show)}</p>`;
+    if (it.task) prompt += `<p class="task">${H(it.task)}</p>`;
+    if (it.show) prompt += `<p class="show${it.k === 'tf' || it.robot ? ' sent' : ''}">${it.num ? `<b>${it.num}.</b> ` : ''}${wordsOf(it.show)}</p>`;
     if (it.caLine && env.ca) prompt += `<p class="mean">${H(it.caLine)}</p>`;
     q.innerHTML = `<div class="qcard">${inst}${prompt}${it.say ? audioHtml() : ''}<div class="ans" id="ans"></div></div>`;
     again($('.qcard', q)).add('pop');
@@ -216,7 +222,7 @@ function ask(it, env) {
     async function good(el) {
       if (done) return; done = true; keyFn = null;
       $('.qcard', q).classList.add('solved');
-      if (env.mode !== 'mock') { spark(el || ans, 140); ST.bot('ok'); if (it.learn) ST.say(it.learn, true); }
+      if (env.mode !== 'mock') { spark(el || ans, 140); ST.bot('ok'); if (it.learn) ST.say(it.learn, true); if (it.voice && it.learn && prog.so) speak(it.learn); }
       env.right(it, slips);
       await sleep(env.mode === 'mock' ? 300 : 1200);
       finish({ ok: learn ? slips === 0 : true, slips });
@@ -242,15 +248,18 @@ function ask(it, env) {
     if (it.k === 'pick') {
       const words = it.opts.every(o => o.t != null);
       ans.innerHTML = words ? `<div class="opts col">${it.opts.map((o, i) => `<button class="btn soft opt" data-o="${i}">${H(o.t)}</button>`).join('')}</div>`
-        : `<div class="tiles n${it.opts.length}">${it.opts.map((o, i) => `<button class="tile" data-o="${i}">${picHtml(o.place || o.pic)}<span class="lbl">${H(o.word || '')}</span></button>`).join('')}</div>`;
+        : `<div class="tiles n${it.opts.length}">${it.opts.map((o, i) => `<button class="tile" data-o="${i}">${picHtml(o.place || o.pic)}<span class="lbl">${it.bare ? '' : H(o.word || '')}</span></button>`).join('')}</div>`;
+      // a picture with no label (bare) shows its words once it is the right one
+      const label = b => { if (it.bare) $('.lbl', b).textContent = it.opts[+b.dataset.o].word || ''; };
       ans.onclick = async e => {
         const b = e.target.closest('[data-o]'); if (!b || b.disabled || done || e.timeStamp < openAt) return;
         const i = +b.dataset.o;
-        if (i === it.ok) { b.classList.add('ok'); q.classList.add('told'); ST.mark(i, true); return good(b); }
+        if (i === it.ok) { b.classList.add('ok'); label(b); q.classList.add('told'); ST.mark(i, true); return good(b); }
         if (env.mode === 'mock') { b.classList.add('picked'); return bad(''); }
         b.classList.add('no'); b.disabled = true; again(b).add('shake'); ST.mark(i, false);
         const right = $(`[data-o="${it.ok}"]`, ans);
-        await bad(learn ? (it.say ? 'Oh, no! Torna-ho a escoltar.' : 'Oh, no! Torna-ho a mirar.') : `No! La bona era: ${it.opts[it.ok].t || it.opts[it.ok].word}.`, () => { right.classList.add('ok'); q.classList.add('told'); ST.mark(it.ok, true); });
+        const why = it.whys?.[i];
+        await bad(learn ? why || (it.say ? 'Oh, no! Torna-ho a escoltar.' : 'Oh, no! Torna-ho a mirar.') : `No! La bona era: ${it.opts[it.ok].t || it.opts[it.ok].word}.${why ? ' ' + why : ''}`, () => { right.classList.add('ok'); label(right); q.classList.add('told'); ST.mark(it.ok, true); });
       };
       env.hint = () => {
         const left = [...ans.querySelectorAll('[data-o]')].filter(b => !b.disabled && +b.dataset.o !== it.ok);
@@ -364,7 +373,7 @@ function ask(it, env) {
     /* --- put the words in order --- */
     else if (it.k === 'build') {
       let n = 0;
-      ans.innerHTML = `<p class="line" aria-live="polite">${it.words.map(() => '<span class="ws"></span>').join(' ')}<span class="dot">.</span></p>
+      ans.innerHTML = `<p class="line" aria-live="polite">${it.words.map(() => '<span class="ws"></span>').join(' ')}<span class="dot">${H(it.mark || '.')}</span></p>
         <div class="wtiles">${it.tiles.map((w, i) => `<button class="wt" data-w="${H(w)}" data-i="${i}">${H(w)}</button>`).join('')}</div>`;
       ans.onclick = async e => {
         const b = e.target.closest('[data-w]'); if (!b || b.disabled || done || e.timeStamp < openAt) return;
@@ -375,10 +384,74 @@ function ask(it, env) {
           return;
         }
         again(b).add('shake');
-        await bad(learn ? (it.words.includes(b.dataset.w) ? 'Aquesta paraula va més endavant.' : 'Aquesta paraula sobra: no hi va.') : `No! La frase és: «${it.learn}»`,
+        const w = b.dataset.w;
+        await bad(learn ? (it.words.includes(w) ? it.early || 'Aquesta paraula va més endavant.' : it.whys?.[w] || 'Aquesta paraula sobra: no hi va.') : `No! La frase és: «${it.learn}»`,
           () => ans.querySelectorAll('.ws').forEach((s, i) => { s.textContent = it.words[i]; }));
       };
       env.hint = () => { glow([...ans.querySelectorAll('.wt:not(:disabled)')].find(x => x.dataset.w === it.words[n])); if (P) P.play(true); return 'La paraula que brilla és la següent.'; };
+    }
+    /* --- the robot's drawers: each card, one after the other, into its drawer --- */
+    else if (it.k === 'sort') {
+      let n = 0;
+      const cards = it.cards, box = k => $(`[data-b="${k}"]`, ans);
+      ans.innerHTML = `<div class="sortcard" id="sc" aria-live="polite"></div>
+        <div class="drawers n${it.bins.length}">${it.bins.map(b => `<button class="drawer" data-b="${H(b.key)}"><b>${H(b.label)}</b><span class="in"></span></button>`).join('')}</div>`;
+      const put = c => $('.in', box(c.bin)).insertAdjacentHTML('beforeend', `<span class="got">${c.pic ? `<i aria-hidden="true">${H(c.pic)}</i>` : ''}${H(c.t)}</span>`);
+      const card = () => {
+        const c = cards[n], sc = $('#sc', ans);
+        sc.innerHTML = `${c.pic ? picHtml(c.pic) : ''}<b class="ct">${H(c.t)}</b>${c.ca && env.ca ? `<small>${H(c.ca)}</small>` : ''}`;
+        again(sc).add('pop'); ST.question({ big: c.pic || null });
+      };
+      card();
+      ans.onclick = async e => {
+        const b = e.target.closest('[data-b]'); if (!b || done || e.timeStamp < openAt) return;
+        const c = cards[n];
+        if (b.dataset.b === c.bin) {
+          put(c); again(b).add('pop'); blip(up(n + 3)); ST.bot('ok'); ST.say(c.t.includes('…') ? c.t.replace('…', c.bin) : /^[.?]$/.test(c.bin) ? c.t + c.bin : `${c.t}: ${c.bin}`);
+          n++;
+          if (n === cards.length) { $('#sc', ans).innerHTML = ''; return good(b); }
+          return card();
+        }
+        again(b).add('shake');
+        await bad(learn ? c.no : `No! ${c.no}`, () => { cards.slice(n).forEach(put); $('#sc', ans).innerHTML = ''; });
+      };
+      env.hint = () => { glow(box(cards[n].bin)); return 'El calaix que brilla és el bo.'; };
+    }
+
+    /* --- write the word that is missing: right as soon as it is written, ✓ to give one that is not --- */
+    else if (it.k === 'gap') {
+      let buf = '';
+      const low = s => s.toLowerCase().replace(/[’`´]/g, "'"), want = low(it.answer);
+      // the gap at the start of the sentence writes its first letter in capitals
+      const shown = s => !it.before && s ? s[0].toUpperCase() + s.slice(1) : s;
+      ans.innerHTML = `<p class="gapline">${it.before ? `${H(it.before)} ` : ''}<span class="gapbox" id="gb"></span>${/^[!?.,]/.test(it.after) ? '' : ' '}${H(it.after)}</p>
+        <div class="letters keys">${it.keys.map(l => `<button class="lt" data-k="${H(l)}">${l === "'" ? '’' : H(l)}</button>`).join('')}<button class="lt kx" data-k="del" aria-label="Esborra">⌫</button><button class="lt kok" data-k="ok" aria-label="Comprova">✓</button></div>`;
+      const gb = $('#gb', ans), paint = () => { gb.textContent = shown(buf).replace(/'/g, '’') || ' '; };
+      paint();
+      const press = async k => {
+        if (done) return;
+        if (k === 'del') { buf = buf.slice(0, -1); return paint(); }
+        if (k === 'ok') {
+          if (!buf) { env.tip('Primer escriu la paraula que falta.', ''); return again(gb).add('shake'); }
+          again(gb).add('shake');
+          const over = await bad(learn ? it.whys[low(buf)] || it.no : `No! És «${shown(it.answer)}». ${it.whys[low(buf)] || it.no}`, () => { gb.textContent = shown(it.answer).replace(/'/g, '’'); gb.classList.add('ok'); });
+          if (!over) { buf = ''; paint(); }
+          return;
+        }
+        if (buf.length >= 12) return;
+        buf += k; paint(); blip(up(buf.length + 3));
+        if (low(buf) === want) { gb.classList.add('ok'); return good(gb); }
+      };
+      ans.onclick = e => { const b = e.target.closest('[data-k]'); if (b && e.timeStamp >= openAt) press(b.dataset.k); };
+      keyFn = e => {
+        const k = e.key === 'Backspace' ? 'del' : e.key === 'Enter' ? 'ok' : /^['’]$/.test(e.key) ? "'" : /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : null;
+        if (k) { e.preventDefault(); press(k); }
+      };
+      env.hint = () => {
+        if (!want.startsWith(low(buf))) { buf = ''; paint(); }
+        glow([...ans.querySelectorAll('[data-k]')].find(x => x.dataset.k === want[buf.length]));
+        return 'La tecla que brilla és la lletra següent.';
+      };
     }
     fitView(); scrollTo({ top: 0, behavior: 'auto' });
   });
@@ -438,8 +511,8 @@ function level(sec, idx) {
   const c = circleOf(sec), t = fresh(); show(`Cercle ${c} · ${PROJECTS[sec].name}`, true, HUES[sec]); here = sec;
   const Lv = PROJECTS[sec].levels[idx], R = round(sec, idx, Math.random);
   let slips = 0, over = false, part = -1;
-  const wordsBefore = count(prog.words);
-  worldState(); ST.go('stage');
+  const wordsBefore = count(prog.words), robot = circleOf(sec) === ROBOT_C;
+  worldState(robot); ST.go('stage');
   panel3d(LEVEL_VIEW, `${levelRow(PROJECTS[sec].levels, OPEN ? 10 : reached(prog, sec), idx)}
     <div class="hud"><span class="chip">ex0${exOf(idx)} · ${H(Lv.title)}</span><span class="chip" id="st"></span><span class="combo" id="cb" hidden></span><span class="tools"><button class="link" id="hintb">Dona'm una pista</button></span></div>
     ${coachHtml()}<div class="hud mid">${dotsHtml(R.items.length, `${R.items.length} preguntes`)}</div><div class="stage" id="stage"><p class="sechead" id="sh"></p><div id="ctx"></div><div id="q"></div></div>`);
@@ -449,6 +522,8 @@ function level(sec, idx) {
   const env = learnEnv(t, tip, () => { slips++; stars(); });
   env.ca = idx < 6; streakBreak();
   if (!R.parts) context(ctxOf(R), env);
+  // a level of the robot: its rule, as the robot's workshop says it, stays over the questions
+  if (R.say) { $('#sh').innerHTML = `<span aria-hidden="true">🤖</span> ${H(R.say)}`; $('#sh').classList.add('rule'); }
   $('#hintb').onclick = () => { if (over || !env.hint) return; const txt = env.hint(); if (txt) { slips++; stars(); streakBreak(); tip(txt); } };
   stars();
   const run = [];
@@ -460,7 +535,7 @@ function level(sec, idx) {
       if (np) { part = R.items[k].part; const Pt = R.parts[part]; $('#sh').innerHTML = `<b>${H(Pt.title)}</b> · ${H(R.theme.name)}`; context({ once: false, ...Pt.ctx }, env); }
       const p = ask(R.items[k], env);
       if (np) tip(part === 1 && R.parts[1].ctx.once ? 'Segona part, Listening 2: escolta tota la gravació i després digues TRUE o FALSE de cada frase. La pots tornar a escoltar.' : PART_TIP[part]);
-      else if (k === 0) tip(R.once ? 'Primer escolta tota la gravació. Després respon les preguntes: la pots tornar a escoltar.' : R.text ? 'Llegeix el text amb calma. Les respostes hi són!' : PROJECTS[sec].sub + '. Som-hi!');
+      else if (k === 0) tip(R.say ? 'El robot només entén les frases ben fetes. Llegeix la regla blava i som-hi!' : R.once ? 'Primer escolta tota la gravació. Després respon les preguntes: la pots tornar a escoltar.' : R.text ? 'Llegeix el text amb calma. Les respostes hi són!' : PROJECTS[sec].sub + '. Som-hi!');
       const res = await p; if (!t.on) return;
       run[k] = res.ok;
     }
@@ -494,7 +569,7 @@ function level(sec, idx) {
 function examen(c) {
   const t = fresh(); show(`Examen del cercle ${c}`, true, RING[c]); streakBreak();
   const qs = exam(c, Math.random), run = [];
-  worldState(); ST.go('stage');
+  worldState(c === ROBOT_C); ST.go('stage');
   panel3d(LEVEL_VIEW, `<div class="hud mid">${dotsHtml(qs.length, 'Sis preguntes')}<span class="chip" id="qn"></span></div>${coachHtml()}<div class="stage" id="stage"><div id="ctx"></div><div id="q"></div></div>`);
   const tip = tipper();
   const env = { t, mode: 'exam', limit: 2, auto: true, ca: false, tip, slip: () => {}, right: it => { chime([523, 659, 784]); FX.celebrate(4); collect(it.word); tip('Correct!', 'go'); } };
