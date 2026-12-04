@@ -306,12 +306,12 @@ export const PROJECTS = [
   proj('De cada cent', 'Tant per cent vol dir «de cada 100»', ['grid', 'seen', 'rest'],
     ['Columnes de deu', 'grid 10 | grid 20 | grid 50 | grid 30 | grid 100'],
     ['Més columnes', 'grid 40 | grid 60 | grid 70 | grid 90 | grid 80'],
-    ['Columnes i quadrets solts', 'grid 11 | grid 25 | grid 5 | grid 42 | grid 1'],
-    ['Quin tant per cent hi ha pintat?', 'seen 10 | seen 30 | seen 50 | seen 80 | seen 100'],
+    ['I quadrets solts', 'grid 11 | grid 25 | grid 5 | grid 42 | grid 1'],
+    ['Quant hi ha pintat?', 'seen 10 | seen 30 | seen 50 | seen 80 | seen 100'],
     ['Columnes i solts', 'seen 25 | seen 15 | seen 42 | seen 75 | seen 99'],
     ['Ben pocs', 'seen 1 | seen 5 | seen 9 | seen 3 | seen 12'],
     ['Sense comptador', 'grid 20 h | grid 45 h | grid 75 h | grid 8 h | grid 61 h'],
-    ['El que no està pintat', 'rest 50 | rest 90 | rest 70 | rest 25 | rest 1'],
+    ['El que queda sense pintar', 'rest 50 | rest 90 | rest 70 | rest 25 | rest 1'],
     ['Cent de veritat', `seen 60 : L'àlbum té 100 cromos i la granota ja en té 60. Quin tant per cent de l'àlbum té?
       | seen 35 : De 100 passes del camí, la granota n'ha fet 35. Quin tant per cent del camí porta?
       | rest 80 : La bateria de la tauleta està al 80 %. Quin tant per cent li falta per estar plena?
@@ -322,8 +322,8 @@ export const PROJECTS = [
     ['La meitat i els quarts', 'gridf 1 2 | gridf 1 4 | gridf 3 4 | gridf 2 4 | gridf 4 4'],
     ['Desens i cinquens', 'gridf 1 10 | gridf 3 10 | gridf 1 5 | gridf 2 5 | gridf 7 10'],
     ['Mira i tria', 'which 50 f | which 25 f | which 10 f | which 75 f | which 20 f'],
-    ['Del tant per cent a la fracció', 'asfr 50 2 D | asfr 25 4 D | asfr 10 10 D | asfr 20 5 D | asfr 75 4 N'],
-    ['De la fracció al tant per cent', 'pct 1 2 | pct 1 4 | pct 3 4 | pct 1 10 | pct 1 5'],
+    ['Del % a la fracció', 'asfr 50 2 D | asfr 25 4 D | asfr 10 10 D | asfr 20 5 D | asfr 75 4 N'],
+    ['De la fracció al %', 'pct 1 2 | pct 1 4 | pct 3 4 | pct 1 10 | pct 1 5'],
     ['Més desens i cinquens', 'pct 3 10 | asfr 70 10 N | pct 2 5 | asfr 60 5 N | pct 9 10'],
     ['Amb decimals', 'which 50 d | which 25 d | which 10 d | which 75 d | which 1 d'],
     ['Tot, res i ben poc', 'seen 100 | seen 0 | asfr 1 100 D | which 5 d | pct 1 20'],
@@ -331,8 +331,8 @@ export const PROJECTS = [
     ['Repte', 'asfr 40 5 N h | pct 4 5 h | which 75 d h | asfr 5 20 D h | pct 1 25 h']),
   proj('La meitat, el desè i el quart', "El 50 %, el 10 % i el 25 % d'una quantitat", ['slide', 'pof'],
     ['La barra: la meitat', 'slide 50 20 € 2 | slide 50 60 € 2 | slide 100 30 € 2 | slide 50 8 ous 2 | slide 50 100 cromos 2'],
-    ['La barra de deu trossos', 'slide 10 50 € 10 | slide 10 30 € 10 | slide 10 80 cromos 10 | slide 100 70 € 10 | slide 10 200 g 10'],
-    ['La barra de quatre trossos', 'slide 25 40 € 4 | slide 25 12 ous 4 | slide 50 12 ous 4 | slide 25 100 g 4 | slide 100 20 € 4'],
+    ['Barra de 10 trossos', 'slide 10 50 € 10 | slide 10 30 € 10 | slide 10 80 cromos 10 | slide 100 70 € 10 | slide 10 200 g 10'],
+    ['Barra de 4 trossos', 'slide 25 40 € 4 | slide 25 12 ous 4 | slide 50 12 ous 4 | slide 25 100 g 4 | slide 100 20 € 4'],
     ['El 50 % és la meitat', 'pof 50 10 € | pof 50 40 € | pof 50 24 cromos | pof 50 100 g | pof 50 70 km'],
     ['Meitats més grans', 'pof 50 30 € | pof 50 90 cromos | pof 50 120 g | pof 50 500 g | pof 50 46 km'],
     ['El 10 % és un desè', 'pof 10 50 € | pof 10 20 € | pof 10 80 cromos | pof 10 100 g | pof 10 10 km'],
@@ -341,20 +341,20 @@ export const PROJECTS = [
     ['Quin truc toca?', 'pof 50 16 ous | pof 10 60 € | pof 25 80 cromos | pof 50 300 g | pof 25 200 g'],
     ['Sense dibuix', 'pof 50 64 € h | pof 10 450 g h | pof 25 120 km h | pof 100 37 € h | pof 25 400 g h']),
   proj('Tants per cent a mida', 'Del 10 % surten el 20 %, el 30 % i el 5 %', ['slide', 'pof'],
-    ['La barra, de deu en deu', 'slide 20 50 € 10 | slide 30 50 € 10 | slide 40 20 € 10 | slide 60 30 cromos 10 | slide 90 10 km 10'],
+    ['Barra de deu en deu', 'slide 20 50 € 10 | slide 30 50 € 10 | slide 40 20 € 10 | slide 60 30 cromos 10 | slide 90 10 km 10'],
     ['La barra: tres quarts', 'slide 75 40 € 4 | slide 75 20 cromos 4 | slide 75 100 g 4 | slide 75 12 ous 4 | slide 75 60 min 4'],
-    ['La barra de vint trossos', 'slide 5 40 € 20 | slide 5 100 g 20 | slide 15 40 € 20 | slide 5 60 km 20 | slide 15 20 € 20'],
-    ['El 20 % és dos cops el 10 %', 'pof 20 50 € | pof 20 30 € | pof 20 10 km | pof 20 80 cromos | pof 20 200 g'],
+    ['Barra de 20 trossos', 'slide 5 40 € 20 | slide 5 100 g 20 | slide 15 40 € 20 | slide 5 60 km 20 | slide 15 20 € 20'],
+    ['El 20 %: dos cops el 10 %', 'pof 20 50 € | pof 20 30 € | pof 20 10 km | pof 20 80 cromos | pof 20 200 g'],
     ['El 30 %, el 40 %, el 70 %', 'pof 30 50 € | pof 30 20 cromos | pof 40 60 km | pof 70 10 € | pof 60 50 g'],
-    ['El 5 % és la meitat del 10 %', 'pof 5 40 € | pof 5 60 € | pof 5 20 cromos | pof 5 200 g | pof 5 100 km'],
+    ['El 5 %: mig 10 %', 'pof 5 40 € | pof 5 60 € | pof 5 20 cromos | pof 5 200 g | pof 5 100 km'],
     ['El 75 % són tres quarts', 'pof 75 40 € | pof 75 20 cromos | pof 75 8 ous | pof 75 100 g | pof 75 60 min'],
-    ['El 15 % és el 10 % més el 5 %', 'pof 15 40 € | pof 15 20 € | pof 15 60 km | pof 15 200 g | pof 15 100 cromos'],
+    ['El 15 %: 10 % més 5 %', 'pof 15 40 € | pof 15 20 € | pof 15 60 km | pof 15 200 g | pof 15 100 cromos'],
     ["L'1 % és un centè", 'pof 1 300 € | pof 1 100 g | pof 1 500 km | pof 2 300 g | pof 3 200 €'],
     ['Repte sense dibuix', 'pof 20 40 € h | pof 30 70 km h | pof 5 80 cromos h | pof 75 80 € h | pof 15 60 g h']),
   proj('Rebaixes i augments', 'El que es descompta, el que es paga i el que puja', ['slide', 'rest', 'pof', 'chg'],
     ["L'etiqueta de rebaixes", 'sslide 50 20 € 2 | sslide 50 60 € 2 | sslide 10 50 € 10 | sslide 10 30 € 10 | sslide 25 40 € 4'],
     ['Més etiquetes', 'sslide 20 50 € 10 | sslide 30 10 € 10 | sslide 25 80 € 4 | sslide 40 20 € 10 | sslide 75 40 € 4'],
-    ['Quin tant per cent es paga?', `rest 50 : Rebaixes del 50 %: el tros pintat és el descompte. Quin tant per cent del preu es paga?
+    ['Quin % es paga?', `rest 50 : Rebaixes del 50 %: el tros pintat és el descompte. Quin tant per cent del preu es paga?
       | rest 10 : Descompte del 10 %: és el tros pintat. Quin tant per cent del preu es paga?
       | rest 25 : Descompte del 25 %. Quin tant per cent del preu es paga?
       | rest 20 : Descompte del 20 %. Quin tant per cent del preu es paga?
@@ -366,7 +366,7 @@ export const PROJECTS = [
       | pof 10 90 € : Una bici de 90 € té un 10 % de descompte. Quants euros es descompten?`],
     ['A meitat de preu', 'off 50 20 € | off 50 60 € | off 50 30 € | off 50 8 € | off 50 100 €'],
     ['Un 10 % menys', 'off 10 50 € | off 10 20 € | off 10 30 € | off 10 100 € | off 10 80 €'],
-    ['Un 25 % o un 20 % menys', 'off 25 40 € | off 25 20 € | off 20 50 € | off 20 30 € | off 25 80 €'],
+    ['Un 25 % o 20 % menys', 'off 25 40 € | off 25 20 € | off 20 50 € | off 20 30 € | off 25 80 €'],
     ['Ara puja!', `up 10 50 cm : Una planta de 50 cm creix un 10 %. Quants centímetres fa ara?
       | up 50 20 € : Una entrada de 20 € s'apuja un 50 %. Quants euros val ara?
       | up 10 30 € : El sopar val 30 € i s'hi afegeix un 10 % de propina. Quants euros es paguen?
@@ -381,17 +381,17 @@ export const PROJECTS = [
   proj('Quin tant per cent és?', "D'un tros i el total, al tant per cent", ['slide', 'pct', 'pof', 'chg', 'rest'],
     ['La barra, al revés', 'vslide 10 20 € 2 | vslide 5 50 € 10 | vslide 10 40 € 4 | vslide 30 40 € 4 | vslide 6 20 cromos 10'],
     ['Més barres', 'vslide 20 200 g 10 | vslide 15 20 € 4 | vslide 9 30 km 10 | vslide 2 40 € 20 | vslide 12 60 min 10'],
-    ['De cada 100 i de cada 10', 'pct 37 100 | pct 3 10 | pct 80 100 | pct 7 10 | pct 10 10'],
-    ['De cada 50 i de cada 20', 'pct 25 50 | pct 10 50 | pct 5 20 | pct 3 20 | pct 49 50'],
-    ['De cada 25, de cada 5 i de cada 4', 'pct 5 25 | pct 2 5 | pct 3 4 | pct 10 25 | pct 4 5'],
+    ['De cada 100 i de 10', 'pct 37 100 | pct 3 10 | pct 80 100 | pct 7 10 | pct 10 10'],
+    ['De cada 50 i de 20', 'pct 25 50 | pct 10 50 | pct 5 20 | pct 3 20 | pct 49 50'],
+    ['De cada 25, 5 i 4', 'pct 5 25 | pct 2 5 | pct 3 4 | pct 10 25 | pct 4 5'],
     ["L'examen", `pct 8 10 : Un examen de 10 preguntes, i 8 de ben fetes. Quin tant per cent és?
       | pct 15 20 : De 20 preguntes, 15 de ben fetes. Quin tant per cent és?
       | pct 45 50 : De 50 paraules del dictat, 45 de ben escrites. Quin tant per cent és?
       | pct 20 25 : De 25 llançaments a cistella, 20 a dins. Quin tant per cent és?
       | pct 4 4 : De 4 problemes, 4 de ben resolts. Quin tant per cent és?`],
-    ['De cada 200 i de cada 300', 'pct 100 200 | pct 50 200 | pct 20 200 | pct 150 300 | pct 30 300'],
+    ['De cada 200 i de 300', 'pct 100 200 | pct 50 200 | pct 20 200 | pct 150 300 | pct 30 300'],
     ['Primer simplifica', 'pct 6 12 | pct 12 48 | pct 9 12 | pct 8 40 | pct 30 60'],
-    ['Tants per cent de veritat', `rest 65 h : La bateria de la tauleta està al 65 %. Quin tant per cent s'ha gastat?
+    ['A la vida real', `rest 65 h : La bateria de la tauleta està al 65 %. Quin tant per cent s'ha gastat?
       | pof 60 300 g : L'etiqueta d'un jersei de 300 g diu «60 % cotó». Quants grams de cotó porta?
       | pct 12 48 : Dels 48 cromos de la col·lecció, 12 són repetits. Quin tant per cent és?
       | off 20 50 € : Uns auriculars de 50 € amb un 20 % de descompte. Quants euros es paguen?
@@ -756,7 +756,7 @@ export function explain(q, deep, ans) {
       return deep ? `Tot sencer és el 100 %, i 100 − ${q.pc} = ${100 - q.pc}: queda ${el(100 - q.pc)}.` : 'Tot sencer és el 100 %. Treu-ne el tros pintat.';
     case 'which': { const { pc: p } = q, g = gcd(p, 100);
       if (q.as === 'd') return deep ? `${p} % = ${p}/100, i ${p} ${p === 1 ? 'centèsim' : 'centèsims'} s'escriu ${fmt(p / 100)}.` : `${El(p)} ${p === 1 ? 'és 1' : `són ${p}`} de cada 100: ${p} ${p === 1 ? 'centèsim' : 'centèsims'}. Després de la coma van els desens i els centèsims.`;
-      if (ans === `1/${p}` && p > 1) return `Compte! 1/${p} seria partir en ${p} parts i agafar-ne una. ${El(p)} són ${p} parts de 100.`;
+      if (ans === `1/${p}` && p > 1) return `1/${p} seria partir en ${p} parts i agafar-ne una. ${El(p)} són ${p} parts de 100.`;
       return deep ? `${p} % = ${p}/100${g > 1 ? `, i dividint dalt i baix per ${g} queda ${p / g}/${100 / g}` : ''}.` : `${El(p)} ${p === 1 ? 'és 1' : `són ${p}`} de cada 100: ${p}/100.${g > 1 ? ' Simplifica aquesta fracció.' : ''}`; }
     case 'asfr': { const { pc: p } = q, k = 100 / d, N = p / k;
       if (k === 1) return deep ? `Tant per cent vol dir «de cada 100»: ${p} % = ${p}/100.` : 'Tant per cent vol dir «de cada 100».';

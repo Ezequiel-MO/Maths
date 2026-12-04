@@ -229,7 +229,9 @@ svg.nl { width: 100%; height: auto; overflow: visible; }
 .grid100 i { border-radius: 3px; background: rgb(160 230 220 / 0.14); }
 .grid100 i.on { background: var(--sun); box-shadow: 0 0 5px rgb(247 198 78 / 0.5); }
 /* the papers of the percentages: the hundred squares big enough for a finger, the squares that are left, and the bar that is touched */
-.grid100.big { width: min(92%, 300px); gap: 3px; }
+.grid100.big { width: min(92%, 300px, 30vh); gap: 3px; }
+/* on a short screen the grid that is only read (no fingers on it) gives its room to the keys under it */
+@media (max-height: 860px) { .grid100.big:not(.tap) { width: min(92%, 300px, 23vh); } }
 .grid100.big i { border-radius: 4px; }
 .grid100.big i:not(.on):not(.left) { background: rgb(160 230 220 / 0.2); }
 .grid100.tap { touch-action: manipulation; }

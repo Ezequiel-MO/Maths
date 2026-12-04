@@ -314,6 +314,7 @@ const rings = c => `<svg viewBox="-15 -15 30 30" aria-hidden="true">${[14, 9, 4]
 const M = cursusMap({ prog: () => prog, L: { PROJECTS, CIRCLES, VALID, noteOf, isOpen, examOpen, reached, badges }, OPEN, skipShut: true });
 // the circle of the percentages, the free one: it is open from the Piscina on, and the map says so
 const FREE = CIRCLES.findIndex(C => C.free), fresh100 = () => CIRCLES[FREE].projects.every(i => prog.lv.slice(i * 10, i * 10 + 10).every(n => !n));
+const toFree = smooth => $(`#rh${FREE}`)?.scrollIntoView({ behavior: smooth && !RM ? 'smooth' : 'auto', block: 'start' });
 let here = -1;   // the project just left: the map puts the focus back on its button
 function mapa() {
   fresh(); show('El mapa', false, 165); DBG.what = 'mapa';
@@ -322,19 +323,21 @@ function mapa() {
   const any = OPEN || validated(prog).length > 0, pane = $('#pane');
   M.screen({ root: pane, here, rings, ringAttr: c => ` style="--rh:${RING[c]}"`, pp: true,
     before: W.ok ? `<p class="grow">${growLine()}</p>` : '',
-    // until a level of the percentages has been played, a way straight down to their circle
-    top: fresh100() ? `<button class="link" id="to100">Nou: cercle ${FREE} · ${CIRCLES[FREE].name} ↓</button>` : '',
+    // the circle of the percentages is the last on the map and open from the start: a way straight down to it, until its exam is passed
+    top: prog.exams[FREE] ? '' : `<button class="link" id="to100">${fresh100() ? 'Nou: c' : 'C'}ercle ${FREE} · ${CIRCLES[FREE].name} ↓</button>`,
     why: c => c === FREE ? '<p class="why free">Obert des del principi: no cal cap examen abans.</p>' : '',
     foot: got => `\n    <div class="extra"><button class="btn soft" id="full"${any ? '' : ' disabled title="Valida un projecte per obrir-lo"'}>Caça l'errada</button>
       <button class="btn soft" id="rapid"${any ? '' : ' disabled title="Valida un projecte per obrir-lo"'}>Repte llampec${prog.rapid ? ` · rècord ${prog.rapid}` : ''}</button>
       ${badgeList(BADGES, got)}</div>`,
     open: i => level(i, M.nextLevel(i)), exam: examen, on: [['#full:not(:disabled)', full], ['#rapid:not(:disabled)', llampec],
-      ['#to100', () => $(`#rh${FREE}`).scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' })]] });
+      ['#to100', () => toFree(true)]] });
   // a project under the finger, or with the focus, lights its lily pad and says its name there; a pad of the pond opens its project
   const lit = e => { const b = e.target.closest?.('.proj[data-p]'); W.highlight(b ? +b.dataset.p : null); };
   pane.onpointerover = lit; pane.onfocusin = lit; pane.onpointerleave = () => W.highlight(null);
   W.onPick = (kind, key) => { if (kind === 'proj' && (OPEN || isOpen(prog, circleOf(+key)))) level(+key, M.nextLevel(+key)); };
   fitView();
+  // back from a project of the percentages, the map opens at their circle, which is at its very end
+  if (here >= 0 && circleOf(here) === FREE) toFree(false);
   here = -1;
 }
 // what the pond says over the map: how many pieces of the pads are in their place, as a fraction of all of them
