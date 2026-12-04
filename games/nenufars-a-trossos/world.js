@@ -1,5 +1,6 @@
 // Nenúfars a trossos in 3D, built on shared/diorama.js: a block of earth floating in the dusk with the pond of the party on it.
-// The map is the pond: a lily pad for each project, cut in ten pieces, one for each of its levels. A level with stars puts its piece in
+// The map is the pond: a lily pad for each project (the six of the percentages along the near shore), cut in ten pieces, one for each
+// of its levels. A level with stars puts its piece in
 // place (the pad shows the fraction of the project that is done), a project validated opens its flower, and every exam passed lights a
 // paper lantern on the far shore. Round the pond, each kind of figure has its place and the camera flies to it: the picnic table (the
 // pizzas, the tablets of chocolate, the jug of juice, the carton of eggs, the clock), the front of the pond (lily pads that light up),
@@ -22,11 +23,13 @@ const RIV = { x0: -3.4, x1: 11.9, z0: 5.6, z1: 7.4 }, RZ = 6.5, RX = 4.25;
 const TABLE = { x: -7.4, y: 0.95, z: 4.5, w: 5.8, d: 2.7 }, STUMP = [9.9, 2.0], STUMPY = 0.7, FIGPAD = [1.9, 0.75];
 // the pads of the map, one for each project in its order, and their radius; the rock where the frog waits
 const MAP = [[-4.1, -1.6], [-3.3, -3.3], [-3.4, -4.9], [-1.8, -5.9], [-0.6, -4.8], [-1.4, -3.0], [0.2, -1.6], [1.8, -3.0], [1.3, -4.9], [2.9, -6.4],
-  [4.3, -4.8], [3.6, -2.9], [5.5, -2.0], [6.6, -3.8]], MAPR = 0.66, ROCK = [-4.7, 1.5];
+  [4.3, -4.8], [3.6, -2.9], [5.5, -2.0], [6.6, -3.8],
+  // the six of the percentages, along the near shore
+  [-1.6, -0.9], [2.0, -1.2], [3.9, -1.0], [5.7, 0.2], [7.2, -0.7], [7.6, -2.3]], MAPR = 0.66, ROCK = [-4.7, 1.5];
 // the circle of each project, and the colour of each circle (the rings of the map in main.js)
-const CIRC = [0, 0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4];
-export const RING = [140, 195, 262, 28, 318];
-const LANT = [-3.4, -0.4, 2.6, 5.6, 8.6].map(x => [x, -8.55]);
+const CIRC = [0, 0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5];
+export const RING = [140, 195, 262, 28, 318, 48];
+const LANT = [-3.4, -1.0, 1.4, 3.8, 6.2, 8.6].map(x => [x, -8.55]);
 const TAU = Math.PI * 2;
 const hsl = (h, s, l) => new THREE.Color().setHSL(((h % 360) + 360) % 360 / 360, s, l);
 const backOut = k => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
@@ -123,7 +126,7 @@ function build(canvas) {
   for (let i = 0; i < 30; i++) fixed.add(part(SPH, mat([0xFF8FD0, 0xFFE08A, 0xFFFFFF, 0xB79CFF][i % 4]), [0.06, 0.05, 0.06], [i % 2 ? -12.4 + (i * 13 % 50) / 10 : 6.2 + (i * 7 % 50) / 10, 0.06, i % 2 ? 6.0 + (i * 47 % 26) / 10 : -1.0 - (i * 29 % 50) / 10]));
   // the lily pads that are only there to be pretty, with their flowers
   const padM = std(0x4FA65A, { roughness: 0.6, side: THREE.DoubleSide }), flowerM = std(0xFFB3D9, { emissive: 0xFF5FA8, emissiveIntensity: 0.15 });
-  for (const [x, z, r] of [[-3.2, 0.2, 0.36], [6.4, -0.4, 0.4], [7.6, -2.2, 0.3], [-10.6, -1.6, 0.3], [-7.6, -7.2, 0.32], [11.1, 6.6, 0.34], [-2.6, 6.9, 0.3]]) {
+  for (const [x, z, r] of [[-3.2, 0.2, 0.36], [-4.6, -3.3, 0.34], [0.3, -6.7, 0.3], [-10.6, -1.6, 0.3], [-7.6, -7.2, 0.32], [11.1, 6.6, 0.34], [-2.6, 6.9, 0.3]]) {
     fixed.add(mesh(new THREE.CircleGeometry(r, 24, 0.25, TAU - 0.35).rotateX(-Math.PI / 2).translate(x, WY + 0.02, z), padM, { cast: false }));
     if (r > 0.33) fixed.add(part(SPH, flowerM, [0.11, 0.08, 0.11], [x + 0.08, WY + 0.08, z - 0.05]));
   }

@@ -228,6 +228,27 @@ svg.nl { width: 100%; height: auto; overflow: visible; }
 .grid100 { width: min(46%, 170px); aspect-ratio: 1; display: grid; grid-template-rows: repeat(10, 1fr); grid-auto-columns: 1fr; grid-auto-flow: column; gap: 2px; }
 .grid100 i { border-radius: 3px; background: rgb(160 230 220 / 0.14); }
 .grid100 i.on { background: var(--sun); box-shadow: 0 0 5px rgb(247 198 78 / 0.5); }
+/* the papers of the percentages: the hundred squares big enough for a finger, the squares that are left, and the bar that is touched */
+.grid100.big { width: min(92%, 300px, 30vh); gap: 3px; }
+/* on a short screen the grid that is only read (no fingers on it) gives its room to the keys under it */
+@media (max-height: 860px) { .grid100.big:not(.tap) { width: min(92%, 300px, 23vh); } }
+.grid100.big i { border-radius: 4px; }
+.grid100.big i:not(.on):not(.left) { background: rgb(160 230 220 / 0.2); }
+.grid100.tap { touch-action: manipulation; }
+.grid100.tap i { cursor: pointer; }
+.grid100 i.left { background: rgb(118 228 184 / 0.55); }
+.cap b { color: var(--sun); }
+button.cell { font: inherit; font-weight: 800; font-size: 0.86rem; color: var(--muted); touch-action: manipulation; }
+.cells.tap .cell { cursor: pointer; min-height: 66px; }
+.cell.off { border-color: #F08A7B; background: repeating-linear-gradient(135deg, rgb(240 138 123 / 0.26) 0 6px, rgb(240 138 123 / 0.08) 6px 12px); }
+.cell.off b { color: #F9B4A8; }
+.cell.more { border-style: dashed; border-color: var(--mint); background: rgb(118 228 184 / 0.14); }
+.cell.more b { color: var(--mint); } .cell.more i { background: var(--mint); }
+.cells.fine { gap: 2px; }
+.cells.fine .cell { padding: 4px 0; border-width: 1px; border-radius: 6px; font-size: 0.72rem; }
+.choices .key .fr { font-size: 0.6em; gap: 2px; }
+.choices .key .fr > :first-child { border-bottom-width: 3px; padding-bottom: 2px; }
+.ring .why.free { color: var(--sun); }
 
 /* the desk: the question in fraction notation and the controls that answer it */
 .desk { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 12px; border-radius: 24px; background: var(--glass); border: 1px solid var(--edge); }
