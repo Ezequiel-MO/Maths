@@ -10,6 +10,8 @@
 import { THREE, diorama, hasGL, canvasTex, boxG, std, mesh, part, mat, bake, label, easeOut, SPH, CONE, V } from '../../shared/diorama.js';
 import { RM } from '../../shared/util.js';
 import { PROJECTS, CIRCLES } from './logic.js';
+// the robot of «El robot dels pronoms febles», the same one, for circle 4
+import { makeRobot } from '../robot-dels-pronoms/world.js';
 
 /* ---------- the measures of the world ---------- */
 // One unit is about the height of the frog. The grass at 0; the block from YB up, x from X0 to X1 and z from Z0 (back) to Z1 (front)
@@ -19,12 +21,12 @@ const PC = [0.2, 3.2], PR = [6.9, 3.2], PAD_Z = 3.0;
 const wob = a => 1 + 0.04 * Math.sin(3 * a + 0.4) + 0.03 * Math.sin(5 * a + 1.3);
 const POND = Array.from({ length: 64 }, (_, i) => { const a = i / 64 * Math.PI * 2, k = wob(a); return [PC[0] + PR[0] * Math.cos(a) * k, PC[1] + PR[1] * Math.sin(a) * k]; });
 // the frog on its stage, the board of the pictures, the studio and the antenna
-const FROG = [0.6, -1.1], EASEL = [-3.5, -0.6], HUT = { x: -0.8, z: -5.9, w: 6.0, d: 3.0, h: 2.8 }, TOWER = [8.2, -6.2], TH = 7.0;
+const BOT = [2.75, -0.95], FROG = [0.6, -1.1], EASEL = [-3.5, -0.6], HUT = { x: -0.8, z: -5.9, w: 6.0, d: 3.0, h: 2.8 }, TOWER = [8.2, -6.2], TH = 7.0;
 // a balloon for each project, in an arc high over the studio: in view on the map, over the sign when the camera is on the stage
-const BALLOON = i => [-7.6 + i * 1.85, 6.3 + [0, 0.6, 0.2, 0.7, 0.1, 0.6, 0.3, 0.8][i % 8], -7.0 - [0, 0.6, 0.3, 0.8, 0.4, 0.7, 0.2, 0.5][i % 8]];
+const BALLOON = i => [-8.6 + i * 1.5, 6.3 + [0, 0.6, 0.2, 0.7, 0.1, 0.6, 0.3, 0.8][i % 8], -7.0 - [0, 0.6, 0.3, 0.8, 0.4, 0.7, 0.2, 0.5][i % 8]];
 // the colour of each balloon, and of the light of each circle on the antenna (the rings of the map)
-const HUE = [45, 140, 28, 200, 262, 318, 12, 170];
-export const RING = [45, 200, 320, 140];
+const HUE = [45, 140, 28, 200, 262, 318, 12, 170, 195, 95, 230];
+export const RING = [45, 200, 320, 140, 262];
 const hsl = (h, s, l) => new THREE.Color().setHSL(((h % 360) + 360) % 360 / 360, s, l);
 const backOut = k => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
 const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
@@ -37,7 +39,7 @@ export function studio(canvas) {
 export function none() {
   const p = () => Promise.resolve();
   return { ok: false, layout() {}, go: p, state() {}, highlight() {}, pause() {}, celebrate() {}, shake() {}, hear() {}, lamps() {}, rest() {},
-    question() {}, mark() {}, talk() {}, bot() {}, wake() {}, say() {}, where: () => null, validate: p, beacon: p, onPick: null };
+    question() {}, mark() {}, talk() {}, bot() {}, wake() {}, say() {}, where: () => null, validate: p, beacon: p, robot() {}, onPick: null };
 }
 
 /* ---------- the pictures, painted on a canvas: the same ones as the page draws (art.js picHtml) ---------- */
@@ -318,7 +320,17 @@ function build(canvas) {
   const zz = label('z z', { h: 0.5, ink: '#C9F7FF', glow: '#6FE3FF', depthTest: false, order: 6 }); zz.position.set(FROG[0] + 0.7, 2.3, FROG[1]); scene.add(zz);
   // mood: '' waiting, 'ok' after a right answer, 'err' after a wrong one; awake goes from 0 (asleep) to 1; talking while the voice plays
   let act = null, awake = 1, awakeTo = 1, blink = 2, talking = false, talkT = 0;
-  function bot(m = '') { act = RM ? null : m === 'ok' ? { kind: 'ok', t: 0, dur: 0.8 } : m === 'err' ? { kind: 'err', t: 0, dur: 0.6 } : null; D.wake(); }
+  function bot(m = '') {
+    act = RM ? null : m === 'ok' ? { kind: 'ok', t: 0, dur: 0.8 } : m === 'err' ? { kind: 'err', t: 0, dur: 0.6 } : null;
+    if (robotOn) { robot.face(m, true); rAct = RM ? null : m === 'ok' ? { kind: 'ok', t: 0, dur: 0.95 } : m === 'err' ? { kind: 'err', t: 0, dur: 0.6 } : null; }
+    D.wake();
+  }
+
+  /* ---------- the robot of circle 4, on the stage beside the frog ---------- */
+  // It is there once its circle is open ('on'); in its own levels ('lead') it is the one who reacts and whose bubble says the sentence
+  const robot = makeRobot(); robot.g.position.set(BOT[0], 0.36, BOT[1]); robot.g.scale.setScalar(0.6); robot.g.rotation.y = -0.38; robot.g.visible = false; scene.add(robot.g);
+  let robotOn = false, robotLead = false, rAct = null, rBlink = 3;
+  function robotMode(m) { robotOn = m === 'on' || m === 'lead'; robotLead = m === 'lead'; robot.g.visible = robotOn; robot.face('', true); rAct = null; canvas.dataset.robot = m; D.wake(); }
   function wake(k) { awakeTo = Math.max(0, Math.min(1, k)); if (RM) awake = awakeTo; D.wake(); }
   function talk(on) { talking = !!on && awakeTo > 0.5; airM.color.setHex(talking ? 0xFFFFFF : 0x5A2A2A); airGlow.material.opacity = talking ? 0.85 : 0; canvas.dataset.parla = talking ? '1' : '0'; D.wake(); }
   // what the frog says, in a bubble over its head; hold keeps it until the next one or rest()
@@ -329,7 +341,8 @@ function build(canvas) {
     if (!text) return D.wake();
     const b = label(text, { h: 0.6, bg: '#FFFFFF', ring: '#6FE3FF', ink: '#06202B', depthTest: false, order: 9 });
     const k = Math.min(1, 7.4 / b.scale.x); b.userData.s = [b.scale.x * k, b.scale.y * k];
-    b.position.set(FROG[0] - 0.4, 3.35, FROG[1] + 0.3); scene.add(b); bubble = b;
+    if (robotLead) b.position.set(BOT[0] - 0.9, 3.15, BOT[1] + 0.3); else b.position.set(FROG[0] - 0.4, 3.35, FROG[1] + 0.3);
+    scene.add(b); bubble = b;
     tween(RM ? 0 : 380, q => { if (bubble === b) b.scale.set(b.userData.s[0] * q, b.userData.s[1] * q, 1); }, backOut);
     if (!hold) setTimeout(() => { if (bubbleGen === my && bubble === b) { drop(b); bubble = null; D.wake(); } }, 3400);
   }
@@ -390,7 +403,7 @@ function build(canvas) {
   function rest() {
     gen++; bubbleGen++; for (const P of pads) drop(P.g); pads = [];
     if (bubble) { drop(bubble); bubble = null; }
-    paintBoard(null); act = null; talk(false); canvas.dataset.nenufars = 0; D.wake();
+    paintBoard(null); act = null; rAct = null; if (robotOn) robot.face('', true); talk(false); canvas.dataset.nenufars = 0; D.wake();
   }
   function HIT() { return HIT.m || (HIT.m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 })); }
   // a tap on the pond: a pad under the finger
@@ -412,7 +425,7 @@ function build(canvas) {
     // the first frame after the loop wakes can come with a time a little before the wake: never backwards
     dt = Math.max(0, dt); raw = Math.max(0, raw);
     awake += (awakeTo - awake) * Math.min(1, dt * 2.5);
-    if (RM) { frog.pose({ awake, t: 0, hop: 0, shake: 0, mouth: 0, blink: false, squash: 0 }); zz.visible = awake < 0.5; return false; }
+    if (RM) { frog.pose({ awake, t: 0, hop: 0, shake: 0, mouth: 0, blink: false, squash: 0 }); zz.visible = awake < 0.5; if (robotOn) robot.pose({ awake: 1, hop: 0, lz: 0.12, rz: 0.12, rx: 0, turn: 0, shakeH: 0, t: 0 }); return false; }
     const t = now / 1000;
     flies.forEach((q, i) => { q.p += dt; flyPos[i * 3] = q.x + Math.sin(q.p * 0.7) * 0.8; flyPos[i * 3 + 1] = q.y + Math.sin(q.p * 1.3) * 0.35; flyPos[i * 3 + 2] = q.z + Math.cos(q.p * 0.5) * 0.6; });
     if (NFL) flyGeo.attributes.position.needsUpdate = true;
@@ -427,6 +440,18 @@ function build(canvas) {
     blink -= dt; if (blink < -0.14) blink = 2 + Math.random() * 3;
     P.blink = blink < 0;
     frog.pose(P);
+    // the robot floats and blinks; after a right answer it spins with its arms up, after a wrong one it shakes its head
+    if (robotOn) {
+      const Q = { awake: 1, hop: 0, lz: 0.12, rz: 0.12, rx: 0, turn: 0, shakeH: 0, t };
+      if (rAct) {
+        rAct.t += raw; const k = Math.min(1, rAct.t / rAct.dur), e = Math.sin(k * Math.PI);
+        if (rAct.kind === 'ok') { Q.hop = e * 0.45; Q.lz = Q.rz = 0.12 + e * 2.3; Q.turn = easeOut(k) * Math.PI * 2; } else { Q.shakeH = Math.sin(k * Math.PI * 5) * 0.4 * (1 - k); Q.lz = Q.rz = 0.12 + e * 0.5; }
+        if (k >= 1) rAct = null;
+      }
+      rBlink -= dt; if (rBlink < -0.14) rBlink = 2 + Math.random() * 3;
+      Q.blink = rBlink < 0;
+      robot.pose(Q);
+    }
     zz.visible = awake < 0.5; if (zz.visible) { const z = (t * 0.35) % 1; zz.position.y = 2.1 + z * 0.7; zz.material.opacity = Math.sin(z * Math.PI); }
     // the antenna: its tip blinks; while the radio talks, three rings go out from it
     tipGlow.material.opacity = 0.35 + 0.45 * Math.sin(t * 2.2) ** 2;
@@ -485,8 +510,8 @@ function build(canvas) {
 
   state({});
   const api = { ok: true, layout, go, get view() { return viewName; }, state, highlight, pause: D.pause, celebrate: (t, at) => D.celebrate(t, at), shake: D.shake,
-    hear: o => { sound = { ...sound, ...o }; }, lamps, rest, question, mark, talk, bot, wake, say, where, validate, beacon, onPick: null,
-    _: { D, balloons, beacons, frog, get pads() { return pads; } } };
+    hear: o => { sound = { ...sound, ...o }; }, lamps, rest, question, mark, talk, bot, wake, say, where, validate, beacon, robot: robotMode, onPick: null,
+    _: { D, balloons, beacons, frog, robot, get pads() { return pads; } } };
   return api;
 }
 

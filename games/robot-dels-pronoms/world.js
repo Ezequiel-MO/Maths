@@ -457,7 +457,7 @@ function build(canvas) {
 /* ---------- the robot: the one of the page, with a body ---------- */
 // About 3 units tall, looking at +z. Its head, its arms and its eyes move: pose(P) puts them where P says, face(mood, awake) changes
 // its eyes and the sign on the screen of its chest. ant is the ball of its aerial (its glow hangs from it)
-function makeRobot() {
+export function makeRobot() {
   const g = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(); g.add(body);
   const white = std(0xEAF7FF, { roughness: 0.32, metalness: 0.05 }), steel = std(0x7FA3B5, { roughness: 0.45, metalness: 0.45 }), glass = std(0x06202B, { roughness: 0.12, metalness: 0.3 });
   const basic = c => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
