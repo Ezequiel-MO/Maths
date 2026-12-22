@@ -12,7 +12,7 @@ export function tap(rods, p, deck, j) { const out = rods.map(r => ({ ...r })); o
 
 // q is a number to write or an operation read from left to right ('x' times, ':' divided by; these two only come first).
 // The abacus starts on the first number when beads are added to it or taken from it, and empty otherwise.
-// stages are the values to pass through on the way to the result: they keep the hints on the method instead of on the answer.
+// stages are the values to pass through on the way to the result: they keep the help on the method instead of on the answer.
 export function plan(q) {
   const t = String(q).split(/([+\-x:])/), a = +t[0], stages = [];
   if (t.length === 1) return { start: 0, stages: [a], goal: a };
@@ -34,47 +34,74 @@ export function plan(q) {
   return { start: '+-'.includes(t[1]) ? a : 0, stages, goal: acc };
 }
 
-// One touch towards target, the way the abacus is worked: from the highest column down, adding or taking what is missing.
-// Returns { p, deck, to, why } (set rods[p][deck] to `to`), or null when the abacus shows target in its tidy form. why is
-// 'add' or 'take' for a plain move, 'five' and 'ten' for the two exchanges, 'borrow' for taking one from a higher column,
-// 'more' or 'less' for the trick with the heaven bead: adding d as 5 - (5 - d), or taking it the same way, and 'carry' for
-// adding d where it does not fit, as 10 - (10 - d). The tricks start with the earth beads, so the column never goes past
-// what it needs and the next hint finds the 5 or the 10 still to be moved.
-export function nextMove(rods, target) {
-  const diff = target - valueOf(rods), n = rods.length;
-  if (!diff) {
-    const p = rods.findIndex(r => r.lo === 5);
-    if (p < 0) return null;
-    // a full column becomes one earth bead on the left: the heaven bead goes first, and the five earth beads follow below
-    return rods[p].hi ? { p, deck: 'hi', to: 0, why: 'ten' } : { p, deck: 'lo', to: 0, why: 'five' };
-  }
-  const abs = Math.abs(diff), p = Math.min(String(abs).length - 1, n - 1), d = Math.min(10, Math.floor(abs / 10 ** p)), r = rods[p];
-  if (diff > 0) {
-    const v = rodVal(r), k = 10 - d;
-    if (v + d < 10 || (v + d === 10 && r.lo < 5)) {
-      if (d >= 5 && !r.hi) return { p, deck: 'hi', to: 1, why: 'add' };
-      // the fifth earth bead only goes up to complete a five or to fill the column
-      if (r.lo + d <= 5) return { p, deck: 'lo', to: r.lo + d, why: 'add' };
-      return { p, deck: 'lo', to: r.lo + d - 5, why: 'more', d };
+// What each stage of plan(q) asks for, in the same order: { sign, text, open }. open: the amount to put or to take is the one written in the question, so it can be
+// shown over the columns; when it is not (20 x 4, 84 : 4) the child has to find it first.
+export function legs(q) {
+  const t = String(q).split(/([+\-x:])/), out = []; let acc = +t[0];
+  if (t.length === 1) return [{ sign: 1, text: t[0], open: true }];
+  for (let i = 1; i < t.length; i += 2) {
+    const op = t[i], b = +t[i + 1], digits = v => [...String(v)].map((d, j, all) => d * 10 ** (all.length - 1 - j)).filter(Boolean);
+    if (op === '+') { acc += b; out.push({ sign: 1, text: `+ ${b}`, open: true }); }
+    else if (op === '-') { acc -= b; out.push({ sign: -1, text: `− ${b}`, open: true }); }
+    else if (op === ':') { const a = acc; acc /= b; for (const _ of digits(acc)) out.push({ sign: 1, text: `${a} : ${b}`, open: false }); }
+    else {
+      const big = Math.max(acc, b), small = Math.min(acc, b); acc *= b;
+      if (big < 10 && t.length === 3) for (let k = 1; k <= small; k++) out.push({ sign: 1, text: `+ ${big}`, open: true, k, of: small });
+      else for (const d of digits(big)) out.push({ sign: 1, text: `${d} × ${small}`, open: false });
     }
-    // it does not fit: take 10 - d from this column, and the next move puts one bead on the left
-    if (!r.hi) return { p, deck: 'lo', to: r.lo - k, why: k === 5 ? 'ten' : 'carry', d };
-    // not enough earth beads to take: add the ones over five first, and then the five is the one that does not fit
-    if (k < 5 && r.lo < k) return { p, deck: 'lo', to: r.lo + d - 5, why: 'add' };
-    return k % 5 ? { p, deck: 'lo', to: r.lo - k % 5, why: 'carry', d } : { p, deck: 'hi', to: 0, why: 'carry', d };
   }
-  const take = (p, d, why) => {
-    const r = rods[p];
-    if (d >= 5 && r.hi) return { p, deck: 'hi', to: r.hi - 1, why };
-    if (d <= r.lo) return { p, deck: 'lo', to: r.lo - d, why };
-    if (d < 5 && r.hi) return why === 'take' ? { p, deck: 'lo', to: r.lo + 5 - d, why: 'less', d } : { p, deck: 'hi', to: r.hi - 1, why };
-  };
-  let m = take(p, d, 'take');
-  // not enough on this column: one from the nearest column on the left that has something
-  for (let q = p + 1; !m && q < n; q++) m = take(q, 1, 'borrow');
-  // nothing on the left either, so a column on the right is overfull: empty that one
-  for (let q = p - 1; !m && q >= 0; q--) if (rodVal(rods[q])) m = take(q, Math.min(9, rodVal(rods[q])), 'take');
-  return m;
+  return out;
+}
+
+// ---- How a child is led from one number to another, column by column from the units, as the sum is written at school.
+// Nothing is a trick: a column that fills up (10) is exchanged for one bead on its left, and a column that runs out asks for one of the left, which comes as
+// ten. Inside a column it is the same with five: five earth beads for the heaven bead, or the other way round.
+// way(from, to): the columns to work, units first, as { p, d, s, v }: d beads to put (s = 1) or to take (s = -1) in column p, and v, what the abacus is worth then
+export function way(from, to) {
+  const s = Math.sign(to - from); let v = from;
+  return [...String(Math.abs(to - from))].reverse().map((c, p) => ({ p, d: +c, s, v: v += s * c * 10 ** p })).filter(w => w.d);
+}
+// the exchanges a column asks for because it is too full: ten beads (join10) or the five earth beads (join5)
+const full = (r, p) => rodVal(r) === 10 ? { kind: 'join10', p } : r.lo === 5 && !r.hi ? { kind: 'join5', p } : null;
+// What to do next on the way W, being at its step i: { i, kind, p, ... }, or null when it is done and tidy.
+//   put, take   the beads that go up or down: { deck, to } is the touch, left how many are still to go in all
+//   join5, join10, break5, break10   an exchange (exchange() makes it); break10 breaks one bead of column p into ten of column p - 1
+//   back        beads that should not have been moved: left of them, more says whether there are too many or too few
+export function coach(rods, W, i = 0) {
+  const val = valueOf(rods);
+  for (; i < W.length; i++) {
+    const { p, s, v } = W[i], left = s * (v - val) / 10 ** p, r = rods[p], has = rodVal(r);
+    if (left < 0 || left % 1) return { i, kind: 'back', p, left: Math.abs(left), more: s * left < 0 };
+    if (!left) { const f = full(r, p); if (f) return { i, ...f }; continue; }
+    if (s > 0) {
+      const f = full(r, p); if (f) return { i, left, ...f };
+      const m = Math.min(left, 10 - has);
+      return { i, kind: 'put', p, left, ...(m >= 5 && !r.hi ? { deck: 'hi', to: 1 } : { deck: 'lo', to: Math.min(5, r.lo + m) }) };
+    }
+    if (!has) { let q = p + 1; while (q < rods.length && !rodVal(rods[q])) q++; return { i, kind: 'break10', p: q, left }; }
+    if (left >= 5 && r.hi && !(left === 5 && r.lo === 5)) return { i, kind: 'take', p, left, deck: 'hi', to: 0 };
+    return r.lo ? { i, kind: 'take', p, left, deck: 'lo', to: Math.max(0, r.lo - left) } : { i, kind: 'break5', p, left };
+  }
+  for (let p = 0; p < rods.length; p++) { const f = full(rods[p], p); if (f) return { i, ...f }; }
+  return null;
+}
+// the rods after an exchange: what the abacus is worth never changes
+export function exchange(rods, { kind, p }) {
+  const out = rods.map(r => ({ ...r })), r = out[p], up = out[p + 1], down = out[p - 1];
+  if (kind === 'join5') { r.lo = 0; r.hi = 1; } else if (kind === 'break5') { r.lo = 5; r.hi = 0; }
+  else if (kind === 'join10') { r.lo = r.hi = 0; if (up.lo < 5) up.lo++; else { up.lo = 1; up.hi = 1; } }
+  else { if (r.lo) r.lo--; else { r.hi = 0; r.lo = 4; } down.lo = 5; down.hi = 1; }
+  return out;
+}
+// every exchange the abacus allows as it is now, for who works alone; minus: also the ones that break a bead, which only a subtraction needs
+export function offers(rods, minus) {
+  const out = [];
+  rods.forEach((r, p) => {
+    const f = full(r, p); if (f && (f.kind === 'join5' || (p + 1 < rods.length && rodVal(rods[p + 1]) < 10))) out.push(f);
+    if (minus && r.hi && !r.lo) out.push({ kind: 'break5', p });
+    if (minus && p && rodVal(r) && !rodVal(rods[p - 1])) out.push({ kind: 'break10', p });
+  });
+  return out;
 }
 // The course: 9 projects of 3 exercises of 5 questions, in three circles. A question is { q: '25+17-8' } to work out on the abacus, or
 // { read: 74, opts: [47, 24, 74, 79] } to read it (only the first two projects). Difficulty grows from ex00 to ex02. The questions carry no text.
@@ -96,17 +123,17 @@ export const PROJECTS = [
     ask('21+7', '32+15', '12+25', '41+8', '20+17'),
     ask('211+36', '312+125', '121+206', '1201+3105', '1123+3111')
   ] },
-  { name: "El canvi de 5", sub: "Sumar passant pel 5: +4 = +5 −1", circle: 1, ex: [
+  { name: "El canvi de 5", sub: "Cinc boles de baix són una de dalt", circle: 1, ex: [
     ask('4+1', '3+4', '2+3', '1+4', '3+3'),
     ask('13+4', '24+31', '32+23', '41+34', '33+24'),
     ask('142+36', '253+324', '234+251', '3214+4321', '4132+3243')
   ] },
-  { name: "Me'n porto una", sub: "Sumar passant pel 10: +8 = +10 −2", circle: 1, ex: [
+  { name: "Me'n porto una", sub: "Deu boles són una de la columna del costat", circle: 1, ex: [
     ask('5+5', '8+2', '7+8', '9+9', '6+7'),
     ask('28+14', '36+47', '65+38', '19+25', '57+16'),
     ask('157+68', '486+237', '999+1', '3768+2475', '4856+5379')
   ] },
-  { name: "Restes", sub: "Restar, i demanar prestat a l'esquerra", circle: 1, ex: [
+  { name: "Restes", sub: "Treure boles i, si no n'hi ha prou, trencar-ne una", circle: 1, ex: [
     ask('4-2', '9-5', '7-4', '48-16', '56-23'),
     ask('10-3', '15-8', '32-5', '54-28', '81-46'),
     ask('100-1', '423-167', '305-48', '6034-2578', '9875-4321')

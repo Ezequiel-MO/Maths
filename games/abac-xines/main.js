@@ -1,424 +1,278 @@
-import { $, sleep, mid, OBERT } from '../../shared/util.js';
+import { $, sleep, OBERT } from '../../shared/util.js';
 import { voice } from '../../shared/audio.js';
-import { pond } from '../../shared/fx.js';
-import { panel } from '../../shared/sections.js';
 import { load, save as store } from '../../shared/progress.js';
-import { valueOf, tidy, write, plan, nextMove, PROJECTS, CIRCLES, POOL, clean, handIn, exam, examIn, EXAM_PASS, sheet, sheetIn, BADGES, badges, firstTry, isOpen, examOpen, levelText, VALID } from './logic.js';
-import { board, HUES } from './board.js';
-import { hints } from './hints.js';
-import { SETTLE, ownPage, xpBar, soundButton, tokens } from '../../shared/shell.js';
+import { SETTLE, ownPage, xpBar, soundButton, tokens, list } from '../../shared/shell.js';
+import { valueOf, tidy, write, plan, legs, way, coach, exchange, offers, rodVal, PROJECTS, CIRCLES, POOL, clean, handIn, exam, examIn, EXAM_PASS, sheet, sheetIn, BADGES, badges, firstTry, isOpen, examOpen, levelText, VALID } from './logic.js';
+import { board, MANY, ONE } from './board.js';
+import { place as setPlace } from './scene.js';
 
 const KEY = 'abac-xines';
+// Facts only: { so, secs, piscina, notes, exams, fulls }. clean() makes a complete progress out of anything the browser holds; it is saved back whole, and
+// secs (the old game) as it came.
+let prog = clean(load(KEY)), bd = null;
+const paintXp = () => xpBar(levelText(prog)), save = () => { store(KEY, prog); paintXp(); };
+const { tone, chime } = voice(() => prog.so, false), scene = setPlace($('#world'));
+const fresh = tokens(() => { bd?.stop(); bd = null; });
+const win = () => chime([523, 659, 784, 1047, 1319]), low = () => tone(170, 0, 0.35, 0.12, 'triangle');
 
-// Facts only: { so, secs, piscina, notes, exams, fulls }. clean() makes a complete progress out of anything the browser holds (the old { so, secs } too, which
-// it translates). It is saved back whole, secs as it came: the new game never writes secs of its own, and nothing it saves is lower than what was loaded.
-let prog = clean(load(KEY));
-const save = () => { store(KEY, prog); paintXp(); };
-// The bar at the top of every screen, built once and then updated (so the fill slides): «Nivell 2,27», and the fill is the decimals (27 %), the part of the level
-// that is done. It is painted from prog, so it also shows the XP of a save of the old shape before anything is saved, and every save paints it again.
-const paintXp = () => xpBar(levelText(prog));
+// After a screen or a question comes up, what sits under the finger is ignored for a moment: a second tap must not press what took the place of the first button
+let openAt = 0; const settle = () => { openAt = performance.now() + SETTLE; };
+$('#joc').addEventListener('click', e => { if (e.timeStamp < openAt) e.stopPropagation(); }, true);
 
-// Every new screen cancels the running one through this token, and lets go of the abacus (and of the hints on it) that it had.
-let bd = null, hn = null;
-const fresh = tokens(() => { hn?.stop(); bd?.stop(); bd = hn = null; });
-
-// each bead clicks with a note of its own (board.js plays it through this tone)
-const { tone, chime } = voice(() => prog.so, false);
-const FX = pond(tone);
-
-// After a screen or a question comes up, every tap is ignored for SETTLE: a second tap of the same finger must not press what took the place of the first
-// button (a «Comprova» twice would count two attempts, and the answer of a question would be recorded twice). The capture phase stops it before any handler.
-// Like tryAt, the window is compared with the time of the tap itself (event.timeStamp): a screen that takes longer than SETTLE to build must not let the queued tap through.
-// A wrong attempt also keeps the next attempt away for SETTLE (tryAt): the second tap of a double tap on «Comprova» must not count as a second mistake. Beads are not held back.
-// tryAt is measured in the time of the taps themselves (event.timeStamp, when the finger touched), not in the clock after the handler's work: on a slow tablet the first handler
-// may take longer than SETTLE, and the second tap of the same double tap waits in the queue with a time that is still inside the window.
-let openAt = 0, tryAt = 0, tight = false;
-const ready = at => at >= openAt;
-$('#joc').addEventListener('click', e => { if (tight && !ready(e.timeStamp)) e.stopPropagation(); }, true);
-
-/* ---------- the shell: every screen starts with enter() and gets its token back ---------- */
-// the link to the page of all games only exists where this page is served under its own file name, next to the others
-const HUB = ownPage('abac-xines');
-// ?obert at the end of the address (shared/util.js) opens every circle, every exam and «Caça l'errada», to look at any of it
-const OPEN = OBERT, openC = c => OPEN || isOpen(prog, c), openX = c => OPEN || examOpen(prog, c);
-// inner screens (a project) show ← Mapa instead of ← Tots els jocs; the sky takes the colour of the circle
-function enter(kicker, inner, hue) {
-  const t = fresh(); tight = false; openAt = performance.now() + SETTLE;
-  $('#app').classList.toggle('wide', inner); $('#joc').classList.toggle('lvl', inner); $('#joc').onclick = null;
-  $('#toG').hidden = inner || !HUB; $('#toM').hidden = !inner; $('#kick').textContent = kicker;
-  FX.mood(hue);
-  return t;
+const HUB = ownPage('abac-xines'), OPEN = OBERT, openC = c => OPEN || isOpen(prog, c), openX = c => OPEN || examOpen(prog, c);
+function enter(name, inner, mood) {
+  const t = fresh(); settle(); $('#joc').className = inner ? 'lvl' : 'mapa'; $('#joc').onclick = null; $('#toG').hidden = inner || !HUB; $('#toM').hidden = !inner; $('#name').textContent = name; scene.mood(mood); return t;
 }
-const soBtn = soundButton(() => prog, () => save(), () => tone(660, 0, 0.2));
-$('#toM').onclick = () => mapa();
+const soBtn = soundButton(() => prog, () => save(), () => tone(660, 0, 0.2)); $('#toM').onclick = () => mapa();
 
-/* ---------- the map: three bands, one button for each project ---------- */
-const HUE = [140, 195, 262];   // the colour of each circle
-// a circle of concentric rings, drawn with the rings up to this one filled
-const rings = c => `<svg viewBox="-15 -15 30 30" aria-hidden="true">${[14, 9, 4].map((r, i) => `<circle r="${r}" fill="none" stroke="hsl(${HUE[c]} 60% 60%)" stroke-width="2.4" opacity="${2 - i <= c ? 1 : 0.25}"/>`).join('')}</svg>`;
-const noteText = n => n >= VALID ? `Nota ${n} · validat ✓` : n ? `Nota ${n} · no validat` : 'Per fer';
-// The exam of a circle is one more button in its band, at the end of the projects: active when the circle is open and all its projects are validated (it stays active once
-// passed, to do it again). A shut button says what it lacks.
-const examBtn = (c, open) => `<button class="proj exam${prog.exams[c] ? ' ok' : ''}" data-x="${c}" aria-label="Examen del cercle ${c}"${openX(c) ? '' : ' disabled'}><b>Examen</b><span class="mk">${prog.exams[c] ? 'Superat ✓' : openX(c) ? 'Sis preguntes' : open ? 'Valida els projectes' : 'Tancat'}</span></button>`;
-// one line that says what to do now: the first project of an open circle that is not validated, or its exam; nothing when all is done
-function advice() {
-  for (let c = 0; c < CIRCLES.length && isOpen(prog, c); c++) {
-    const i = CIRCLES[c].projects.find(i => prog.notes[i] < VALID);
-    if (i !== undefined) return `Ara toca: ${PROJECTS[i].name}`;
-    if (!prog.exams[c]) return `Ara toca: l'examen del cercle ${c}`;
-  }
-  return '';
-}
-let here = -1;   // the project just left: the map puts the focus back on its button
-function mapa() {
-  enter('El mapa', false, 165);
-  const band = c => {
-    const open = openC(c);
-    return `<section class="ring r${c}${open ? '' : ' shut'}" aria-labelledby="rh${c}"><h2 id="rh${c}">${rings(c)}<span>Cercle ${c} · ${CIRCLES[c].name}</span></h2>
-      ${open ? '' : `<p class="why">${c === 0 ? 'Acaba la Piscina per obrir-lo.' : `Supera l'examen del cercle ${c - 1} per obrir-lo.`}</p>`}
-      <div class="projs" style="--np:${CIRCLES[c].projects.length}">${CIRCLES[c].projects.map(i => `<button class="proj${prog.notes[i] >= VALID ? ' ok' : ''}" data-p="${i}"${open ? '' : ' disabled'}><b>${PROJECTS[i].name}</b><span>${PROJECTS[i].sub}</span><span class="mk">${noteText(prog.notes[i])}</span></button>`).join('')}${examBtn(c, open)}</div></section>`;
-  };
-  const got = badges(prog), tip = advice();
-  $('#joc').innerHTML = `<div class="map">${tip ? `<p class="next">${tip}</p>` : ''}${CIRCLES.map((_, c) => band(c)).join('')}
-    <div class="extra"><button class="btn soft" id="full"${OPEN || prog.notes.some(n => n >= VALID) ? '' : ' disabled'}>Caça l'errada</button>
-      <ul class="badges" aria-label="Insígnies">${BADGES.map((b, j) => `<li class="${got[j] ? 'on' : ''}" title="${b.what}">${got[j] ? '★' : '☆'} ${b.name}</li>`).join('')}</ul></div></div>`;
-  $('#joc').onclick = e => {
-    const b = e.target.closest('.proj:not(.exam)'), x = e.target.closest('.proj.exam');
-    if (b && !b.disabled && ready(e.timeStamp)) projecte(+b.dataset.p);
-    else if (x && !x.disabled && ready(e.timeStamp)) examen(+x.dataset.x);
-    else if (e.target.closest('#full:not(:disabled)') && ready(e.timeStamp)) full();
-  };
-  ($(`#joc [data-p="${here}"]:not(:disabled)`) || $('#joc button:not(:disabled)'))?.focus({ preventScroll: true }); here = -1;
-}
-
-/* ---------- the Piscina: three numbers, the first thing a profile with nothing saved meets ---------- */
-// The number is shown big and the abacus is empty; when it marks the number and is tidy the challenge ends by itself (there is no button). The third one saves piscina
-// and opens the map. There is no «← Mapa» here: the map would be a screen with every circle shut and no way back in, so the way out is the page of all games, and a profile
-// that leaves in the middle keeps nothing (nothing is saved before the third number).
-function piscina() {
-  const t = enter('La Piscina', true, 165), root = $('#joc'), goals = POOL.map(Number);
-  tight = true; $('#toM').hidden = true; $('#toG').hidden = !HUB;
-  root.innerHTML = `<div class="head"><div class="hud"><span class="steps" id="dots" role="img" aria-label="Tres reptes">${goals.map(() => '<i></i>').join('')}</span></div>
-    <p class="status tip" id="tip" role="status" aria-live="polite"></p>
-    <p class="task big" id="task"></p></div>
-    <div class="stage" id="stage"></div>
-    <div class="tail" id="tail"></div>`;
-  const host = $('#stage'), dots = [...$('#dots').children];
-  let k = -1, goal, rods, busy = true;
-  const tip = (txt, cls) => { const e = $('#tip'); e.className = 'status tip' + (cls ? ' ' + cls : ''); e.textContent = txt; };
-  // Every challenge, the first too, ignores taps for SETTLE from the moment its number appears (the capture guard, openAt): a finger still tapping when the pause between two
-  // challenges ends must not move a bead of the new abacus before the child has seen the number. It is measured from the new number, never from the old tap, and it only
-  // lasts SETTLE: a child who has read the number and starts is never held back.
-  function arm() {
-    k++; goal = goals[k]; busy = false; rods = write(0, 3); openAt = performance.now() + SETTLE;
-    if (!bd) { host.innerHTML = ''; bd = board(host, { n: 3, feet: 'none', tone }); bd.onMove(moved); }
-    bd.set(rods); bd.lock(false);
-    dots.forEach((d, j) => d.classList.toggle('cur', j === k));
-    $('#task').innerHTML = `<b>${goal}</b>`; tip("Posa el número a l'àbac.");
-  }
-  function moved(r, m) {
-    if (busy) return;
-    rods = r;
-    if (rods[m.p][m.deck] > m.was) { const c = mid(m.bead); FX.burst(c.x, c.y, m.deck === 'hi' ? 44 : HUES[m.p], 7, c.w * 1.3); }
-    if (valueOf(rods) === goal && tidy(rods)) solved();
-  }
-  // busy first (a second tap finds the challenge over), the board locked; the third number is the end of the Piscina and is saved there and then, before any wait
-  async function solved() {
-    busy = true; bd.lock(true);
-    dots[k].classList.add('ok');
-    if (k === goals.length - 1) { prog = { ...prog, piscina: true }; save(); }
-    tip(`Sí! L'àbac marca ${goal}.`, 'go'); chime([523, 659, 784, 1047, 1319]); FX.celebrate(k === goals.length - 1 ? 16 : 8);
-    await sleep(1100); if (!t.on) return;
-    k === goals.length - 1 ? mapa() : arm();
-  }
-  arm();
-}
-
-/* ---------- a project: 15 questions in a row, one abacus ---------- */
+const FROG = `<svg class="frog" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="66" rx="39" ry="29" fill="#58C25E"/><circle cx="28" cy="40" r="15" fill="#58C25E"/><circle cx="72" cy="40" r="15" fill="#58C25E"/><circle cx="28" cy="39" r="10.500" fill="#fff"/><circle cx="72" cy="39" r="10.500" fill="#fff"/><g class="eyes"><circle cx="30" cy="40" r="6" fill="#241E3C"/><circle cx="70" cy="40" r="6" fill="#241E3C"/><circle cx="32" cy="37.500" r="2" fill="#fff"/><circle cx="72" cy="37.500" r="2" fill="#fff"/></g><ellipse cx="50" cy="77" rx="25" ry="13" fill="#DDF5BD"/><path class="mouth" d="M28 63Q50 82 72 63" fill="none" stroke="#2C6B34" stroke-width="4" stroke-linecap="round"/><ellipse cx="21" cy="62" rx="6" ry="4" fill="#FF9A8C"/><ellipse cx="79" cy="62" rx="6" ry="4" fill="#FF9A8C"/><rect x="33" y="26" width="34" height="5" rx="2.500" fill="#241E3C"/><path d="M38 6H62L60 27H40Z" fill="#241E3C"/><rect x="39.500" y="20" width="21" height="5" fill="#F0484F"/></svg>`;
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.500 7 .8-5.200 4.800 1.400 7L12 17.600 5.800 21.100l1.400-7L2 9.300l7-.8Z"/></svg>';
 const SIGN = { '+': '+', '-': '−', x: '×', ':': ':' };
-const FEET = ['full', 'letter', 'none'];   // under the columns of ex00, ex01 and ex02
-const llista = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} i ${a[a.length - 1]}` : a[0];
+// a number with each digit in the colour of its column
+const tinted = v => [...String(v)].map((d, i, a) => `<i class="c${a.length - 1 - i}">${d}</i>`).join(''), sumOf = q => String(q).split(/([+\-x:])/).map((x, i) => i % 2 ? ` <s>${SIGN[x]}</s> ` : tinted(x)).join('');
+const boles = n => n === 1 ? '1 bola' : `${n} boles`;
 
+/* ---------- the map ---------- */
+const ICON = ['●●', '36', '+', '5 → 1', '10 → 1', '−', '×', ':', '+ −'];
+const stars = n => `<span class="sts" aria-label="${n ? `Nota ${n}` : 'Per fer'}">${[1, VALID, 100].map(m => `<i class="${n >= m ? 'on' : ''}">${STAR}</i>`).join('')}</span>`;
+// what to do now: the first project of an open circle that is not validated, or its exam
+function next() {
+  for (let c = 0; c < CIRCLES.length && isOpen(prog, c); c++) { const p = CIRCLES[c].projects.find(i => prog.notes[i] < VALID); if (p !== undefined) return { p }; if (!prog.exams[c]) return { x: c }; }
+  return null;
+}
+let here = -1;   // the project just left: the map puts the focus back on it
+function mapa() {
+  const now = next(), at = now ? now.p !== undefined ? PROJECTS[now.p].circle : now.x : 1, got = badges(prog); enter("L'àbac xinès", false, at);
+  const why = c => c ? `Supera l'examen del cercle ${c - 1}` : 'Acaba la Piscina';
+  $('#joc').innerHTML = `${now ? `<button class="go" data-${now.p !== undefined ? 'p' : 'x'}="${now.p ?? now.x}">${FROG}<span><small>Ara toca</small>${now.p !== undefined ? PROJECTS[now.p].name : `L'examen del cercle ${now.x}`}</span></button>` : ''}
+    <div class="rings">${CIRCLES.map((C, c) => `<section class="ring r${c}${openC(c) ? '' : ' shut'}"><h2><b>${c}</b>${C.name}</h2>${openC(c) ? '' : `<p class="why">${why(c)} per obrir-lo.</p>`}
+      ${C.projects.map(i => `<button class="proj${now?.p === i ? ' now' : ''}" data-p="${i}"${openC(c) ? '' : ' disabled'}><em>${ICON[i]}</em><span>${PROJECTS[i].name}<small>${PROJECTS[i].sub}</small></span>${stars(prog.notes[i])}</button>`).join('')}
+      <button class="proj exam${now?.x === c ? ' now' : ''}" data-x="${c}"${openX(c) ? '' : ' disabled'}><em>${prog.exams[c] ? '✓' : '?'}</em><span>Examen<small>${prog.exams[c] ? 'Superat!' : openX(c) ? 'Sis preguntes' : 'Primer, dues estrelles a cada projecte'}</small></span></button></section>`).join('')}</div>
+    <div class="extra"><button class="btn soft" id="full"${OPEN || prog.notes.some(n => n >= VALID) ? '' : ' disabled'}>Caça l'errada</button><ul class="badges" aria-label="Insígnies">${BADGES.map((b, j) => `<li class="${got[j] ? 'on' : ''}" title="${b.what}">${STAR}${b.name}</li>`).join('')}</ul></div>`;
+  $('#joc').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.id === 'full') full(); else if (b.dataset.p) projecte(+b.dataset.p); else if (b.dataset.x) examen(+b.dataset.x); };
+  ($(`#joc .proj[data-p="${here}"]:not(:disabled)`) || $('#joc button:not(:disabled)'))?.focus({ preventScroll: true }); here = -1;
+}
+
+/* ---------- the table: what the four screens with an abacus share ---------- */
+// the dots of the questions and the operation above, the abacus in the middle, and the frog with the buttons below
+function table(name, dots, mood) {
+  const t = enter(name, true, mood), root = $('#joc');
+  root.innerHTML = `<div class="head"><span class="dots" aria-hidden="true">${Array.from({ length: dots }, (_, j) => `<i${j && dots > 9 && j % 5 === 0 ? ' class="gap"' : ''}></i>`).join('')}</span><p class="task" id="task"></p></div>
+    <div class="stage" id="stage"></div>
+    <div class="dock"><div class="say" id="say">${FROG}<p id="tip" role="status" aria-live="polite"></p></div><div class="ctl" id="ctl"></div></div>`;
+  const D = [...root.querySelectorAll('.dots i')], say = $('#say'); let N = 0;
+  return {
+    t, root, ctl: $('#ctl'), stage: $('#stage'),
+    say(txt, cls = '') { const e = $('#tip'); if (e.innerHTML !== txt) e.innerHTML = txt; say.className = 'say ' + cls; },
+    task(html) { $('#task').innerHTML = html; $('#task').hidden = !html; },
+    dot(k) { D.forEach((d, j) => d.classList.toggle('cur', j === k)); }, mark(k, ok) { D[k].classList.add(ok ? 'ok' : 'late'); },
+    // the abacus with n columns: the same one while the number of columns does not change
+    abacus(n) { if (!bd || N !== n) { bd?.stop(); bd = board($('#stage'), { n, place: scene, tone }); N = n; } bd.tokens(); bd.offers(); bd.point(null); bd.light(); bd.guard(null); return bd; },
+    // the last word of a screen, over the abacus
+    end(html) { settle(); bd.lock(true); bd.offers(); bd.tokens(); bd.point(null); $('.dock').hidden = true; this.task(''); $('#stage').insertAdjacentHTML('beforeend', `<div class="card">${html}<div class="row"><button class="btn" id="bk">Torna al mapa</button><button class="btn soft" id="rp">Una altra vegada</button></div></div>`); $('#bk').focus({ preventScroll: true }); }
+  };
+}
+const gained = r => r.news.length ? `<p class="gold">${r.news.length > 1 ? 'Insígnies noves' : 'Insígnia nova'}: ${list(r.news)}</p>` : '';
+const buttons = (b, again) => { if (b.id === 'bk') mapa(); else if (b.id === 'rp') again(); };
+
+/* ---------- the words of the frog ---------- */
+// what to do in a step of coach(): short, and always with the reason when the beads do not fit or do not reach
+function words(s, rods, sum) {
+  const p = s.p, U = MANY[p], r = rods[p];
+  if (s.kind === 'join10') return `<b>10 ${U}!</b> La columna és plena. Canvia-les per <b>1 ${ONE[p + 1]}</b>.`;
+  if (s.kind === 'join5') return 'Les 5 boles de baix són a dalt. Canvia-les per <b>la bola del 5</b>.';
+  if (s.kind === 'break10') return `${s.i === p - 1 ? `${s.left === 1 ? `Falta 1 ${ONE[p - 1]}` : `Falten ${s.left} ${MANY[p - 1]}`} per treure i no n'hi ha cap.` : `De ${MANY[p - 1]} tampoc no n'hi ha.`} Trenca <b>1 ${ONE[p]}</b>: en surten <b>10 ${MANY[p - 1]}</b>.`;
+  if (s.kind === 'break5') return 'A baix no hi ha boles per treure. Canvia <b>la del 5</b> per 5 de baix.';
+  if (s.kind === 'back') return s.more ? `N'has posat ${s.left} de més a les ${U}. Treu-${s.left > 1 ? 'les' : 'la'}.` : `N'has tret ${s.left} de més a les ${U}. Torna-${s.left > 1 ? 'les' : 'la'} a posar.`;
+  const m = Math.abs(s.to - r[s.deck]), room = 10 - rodVal(r), has = rodVal(r);
+  if (s.kind === 'put') {
+    if (s.deck === 'hi') return `${s.left > 5 ? `Has de posar ${s.left} ${U}. ` : ''}Baixa <b>la bola de dalt</b>: val 5.`;
+    if (sum && s.left > room) return `Has de posar ${s.left} ${U}, però només n'hi ${room === 1 ? 'cap 1' : `caben ${room}`}. <b>Omple la columna!</b>`;
+    return `Puja <b>${boles(m)}</b> a les ${U}.`;
+  }
+  if (s.deck === 'hi') return `${s.left > 5 ? `Has de treure ${s.left} ${U}. ` : ''}Puja <b>la bola del 5</b>: en treus 5.`;
+  if (sum && s.left > has) return `Has de treure ${s.left} ${U} i només n'hi ha ${has}. <b>Treu les que hi ha!</b>`;
+  return `Treu <b>${boles(m)}</b> de les ${U}.`;
+}
+
+/* ---------- to see it first: the exchange, before any question asks for it ---------- */
+const one = (p, r) => { const o = write(0, 3); o[p] = r; return o; }, two = (o, p, r) => { o[p] = r; return o; }, T = { lo: 5, hi: 1 };
+const WARM = {
+  3: [[one(0, { lo: 5, hi: 0 }), 'join5', 0, "5 boles de baix són el mateix que la bola de dalt. <b>Toca el canvi!</b>"], [one(1, { lo: 5, hi: 0 }), 'join5', 1, 'A les desenes passa igual. <b>Fes el canvi!</b>'], [two(one(0, { lo: 5, hi: 0 }), 1, { lo: 2, hi: 0 }), 'join5', 0, 'I ara? 25 continuarà sent 25. <b>Prova-ho!</b>']],
+  4: [[one(0, T), 'join10', 0, "Aquesta columna té 10 unitats i ja no n'hi cap ni una més. <b>Toca el canvi!</b>"], [two(one(0, T), 1, { lo: 2, hi: 0 }), 'join10', 0, '20 i 10 més. Canvia les 10 unitats: quantes desenes hi haurà?'], [one(1, T), 'join10', 1, '10 desenes també són massa. <b>Canvia-les per 1 centena!</b>']],
+  5: [[one(0, { lo: 0, hi: 1 }), 'break5', 0, 'Vols treure 1, però la bola de dalt val 5. <b>Canvia-la per 5 de baix!</b>'], [one(1, { lo: 1, hi: 0 }), 'break10', 1, "Vols treure unitats i no n'hi ha cap. <b>Trenca la desena!</b>"], [one(1, { lo: 3, hi: 0 }), 'break10', 1, 'Aquí hi ha 3 desenes. <b>Trenca’n una!</b>']]
+};
+const SAME = { join10: p => `Me n'emporto 1! 10 ${MANY[p]} són 1 ${ONE[p + 1]}: val el mateix.`, break10: p => `Ara tens 10 ${MANY[p - 1]} per treure. L'àbac val el mateix!`, join5: () => 'El nombre és el mateix, amb menys boles!', break5: () => 'El nombre és el mateix, i ara pots treure boles una a una.' };
+async function warm(S, i, start) {
+  const { t } = S, R = WARM[i]; let k = -1, step, rods, busy;
+  const arm = () => { k++; const [r, kind, p, txt] = R[k]; settle(); busy = false; step = { kind, p }; rods = r.map(x => ({ ...x })); const b = S.abacus(3); b.feet('full'); b.set(rods); b.lock(false); b.light(p); b.offers([step], true); b.onSwap(go); b.onMove(null); b.guard((q) => { if (q === p) go(); else bd.shake(); return false; }); S.task(`<span class="eq">${tinted(valueOf(rods))}</span>`); S.say(txt); S.ctl.innerHTML = '<button class="btn soft" id="skip">Salta</button>'; };
+  async function go() {
+    if (busy) return; busy = true; bd.lock(true); bd.offers(); const v = valueOf(rods); rods = exchange(rods, step); await bd.swap(step, rods); if (!t.on) return;
+    bd.light(); win(); S.task(`<span class="eq">${tinted(v)} <s>=</s> ${tinted(v)}</span>`); S.say(SAME[step.kind](step.p), 'good'); settle(); S.ctl.innerHTML = `<button class="btn" id="more">${k === R.length - 1 ? 'Ara, a calcular!' : 'Un altre'}</button>`; $('#more').focus({ preventScroll: true });
+  }
+  S.root.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'skip') { if (!busy) { busy = true; start(); } } else if (b.id === 'more') k === R.length - 1 ? start() : arm(); };
+  arm();
+}
+
+/* ---------- one operation on the abacus, with the help that is wanted ---------- */
+// help 0: the amount over each column, the arrow on the bead and the frog at every step. 1: the amounts, and the frog when an exchange is needed.
+// 2: only the exchanges that the abacus allows. ask() raises it for this question. done() is called when the abacus shows the result, tidy.
+function work(S, q, help, { done, feet, intro }) {
+  const pl = plan(q), L = legs(q), n = Math.max(3, String(Math.max(pl.start, ...pl.stages)).length), op = /\D/.test(q), minus = /[-:]/.test(q), b = S.abacus(n);
+  let rods, leg, rest, sign, busy, over = false, asked = false, pre = '';
+  const shown = () => asked || (L[leg].open && (help === 0 || (help === 1 && op))), led = () => asked || (help === 0 && L[leg].open), from = () => leg ? pl.stages[leg - 1] : pl.start;
+  // what is still to put or to take in each column, on the way from what the abacus shows to the end of the stage
+  function count() { rest = Array(n).fill(0); const d = pl.stages[leg] - valueOf(rods); sign = Math.sign(d) || 1; for (const w of way(valueOf(rods), pl.stages[leg])) rest[w.p] = w.d; }
+  const steps = () => { let v = valueOf(rods); return rest.map((d, p) => ({ p, d, s: sign, v: v += sign * d * 10 ** p })); };
+  function begin() {
+    const l = L[leg]; if (!op) return help === 0 ? '' : "Posa el número a l'àbac.";
+    if (l.of) return `<b>${l.k} de ${l.of}</b>: torna a posar ${l.text.slice(2)}. `;
+    if (!l.open) return /:/.test(l.text) ? `Reparteix: quant fa <b>${l.text}</b>? Posa-ho a l'àbac.` : `Quant fa <b>${l.text}</b>? ${leg ? 'Suma-ho' : 'Posa-ho'} a l'àbac.`;
+    return `${l.sign > 0 ? 'Posa' : 'Treu'} <b>${l.text.slice(2)}</b>${help < 2 ? ', columna a columna. Comença per les unitats.' : l.sign > 0 ? ". Si una columna s'omple, fes el canvi." : '. Si no hi ha prou boles, trenca’n una.'}`;
+  }
+  // the beads to move back, when they are plain ones
+  const undo = ({ p, left, more }) => { const { lo, hi } = rods[p]; return more ? lo >= left ? { p, deck: 'lo', to: lo - left } : left >= 5 && hi ? { p, deck: 'hi', to: 0 } : null : lo + left <= 5 ? { p, deck: 'lo', to: lo + left } : null; };
+  function refresh(first) {
+    const v = valueOf(rods), neat = tidy(rods); if (over) return;
+    if (v === pl.goal && neat && (leg === pl.stages.length - 1 || !led())) { over = true; b.lock(true); b.tokens(); b.offers(); b.point(null); b.light(); return done(pl.goal); }
+    let st = shown() ? coach(rods, steps()) : null;
+    if (shown() ? !st : neat && v !== from() && pl.stages.indexOf(v, leg) >= 0) { leg = shown() ? Math.min(leg + 1, L.length - 1) : Math.min(Math.max(leg, pl.stages.indexOf(v, leg) + 1), L.length - 1); count(); chime([659, 880]); st = shown() ? coach(rods, steps()) : null; first = true; }
+    if (!shown()) { b.tokens(); b.point(null); b.light(); b.offers(offers(rods, minus)); S.say(v === pl.goal ? 'El nombre ja és correcte! Només falta fer el canvi.' : first ? (intro || '') + begin() : keep(), v === pl.goal ? 'good' : ''); return; }
+    const swap = st && !('to' in st) && st.kind !== 'back', col = st ? st.p : -1;
+    b.tokens(rest.map((d, p) => d ? { text: `${(d > 0) === (sign > 0) ? '+' : '−'}${Math.abs(d)}`, cls: (d < 0 ? 'bad ' : '') + (st && (st.kind === 'break10' ? st.i : st.p) === p ? 'cur' : '') } : op && did[p] ? { text: '✓', cls: 'ok' } : null));
+    b.offers(swap ? led() ? [st] : [st, ...offers(rods, false).filter(o => o.p !== st.p)] : [], true); b.light(led() || swap ? col : -1); b.point(led() ? st.kind === 'back' ? undo(st) : st : null);
+    const many = !op && pl.goal > 9; S.say(pre + (led() ? (first && op && (L[leg].of || !leg) ? L[leg].of ? begin() : '' : '') + words(st, rods, op) : swap || st.kind === 'back' ? words(st, rods, op) : first || many ? begin() : `Encara ${sign > 0 ? 'has de posar' : 'has de treure'} ${rest.map((d, p) => d ? `${d} ${d === 1 ? ONE[p] : MANY[p]}` : '').filter(Boolean).reverse().join(' i ')}.`), st.kind === 'back' ? 'oops' : ''); pre = '';
+  }
+  let last = '', did = []; const keep = () => last || (last = begin());
+  async function doSwap(s) {
+    if (busy || over) return; busy = true; b.lock(true); b.offers(); b.point(null); b.light(-1); rods = exchange(rods, s); await b.swap(s, rods, true); if (!S.t.on || over) return;
+    busy = false; b.lock(false); if (s.kind === 'join10') pre = "<b>Me n'emporto 1!</b> "; refresh();
+  }
+  b.onSwap(doSwap);
+  b.guard((p, deck) => {
+    if (busy || over) return false; if (!shown()) return true; const st = coach(rods, steps()); if (!st) return true;
+    const swap = !('to' in st) && st.kind !== 'back'; if (swap && (p === st.p || led())) { p === st.p ? doSwap(st) : (low(), b.shake()); return false; }
+    if (led() && p !== st.p) { low(); S.say(`Encara no. Ara toquen les <b>${MANY[st.p]}</b>.`, 'oops'); return false; }
+    return true;
+  });
+  b.onMove((r, m) => { rods = r; rest[m.p] -= sign * m.by; did[m.p] = rest[m.p] === 0; if (Math.abs(rest[m.p]) > 9) count(); if (!shown()) count(); refresh(); });
+  function start() { over = busy = false; leg = 0; did = []; last = ''; pre = ''; rods = write(pl.start, n); b.set(rods); b.lock(false); b.feet(feet); count(); refresh(true); }
+  start();
+  return {
+    pl, op, start, busy: () => busy || over, value: () => valueOf(rods), stop() { over = true; b.lock(true); b.offers(); b.point(null); b.tokens(); b.light(); },
+    ask() { if (busy || over) return; asked = true; b.feet('full'); if (leg < L.length - 1 && valueOf(rods) === pl.stages[leg] && tidy(rods)) leg++; count(); refresh(true); },
+    // the abacus does the rest by itself, step by step, saying what it does
+    async play() {
+      over = busy = true; asked = true; b.lock(true); b.offers(); b.feet('full'); let m = 0;
+      for (; leg < L.length; leg++) { count(); for (let st; (st = coach(rods, steps())) && m++ < 60;) { S.say(words(st, rods, op)); b.light(st.p); b.tokens(rest.map(d => d ? { text: `${sign > 0 ? '+' : '−'}${d}` } : null)); if ('to' in st) { b.point(st); await sleep(1000); if (!S.t.on) return; const by = rods[st.p][st.deck] - st.to; rest[st.p] -= Math.abs(by) * (st.deck === 'hi' ? 5 : 1); rods = rods.map((r, p) => p === st.p ? { ...r, [st.deck]: st.to } : r); b.point(null); b.set(rods); tone(440 + 40 * m, 0, 0.16, 0.08, 'triangle'); await sleep(450); } else { b.point(null); await sleep(700); if (!S.t.on) return; rods = exchange(rods, st); await b.swap(st, rods, true); } if (!S.t.on) return; } }
+      b.tokens(); b.light();
+    }
+  };
+}
+const cheer = (S, txt, big) => { S.say(txt, 'good'); bd.cheer(); win(); scene.celebrate(big ? 16 : 7); };
+// a number to read from the abacus: pick() is told whether each answer is right
+function read(S, q, feet, pick) {
+  const b = S.abacus(Math.max(3, String(q.read).length)); b.feet(feet); b.set(write(q.read, Math.max(3, String(q.read).length))); b.lock(true); b.onMove(null); b.onSwap(null); S.task("Quin nombre marca l'àbac?"); S.say('Compta les boles que toquen la barra del mig.');
+  S.ctl.innerHTML = `${q.opts.map(v => `<button class="btn opt" data-v="${v}">${v}</button>`).join('')}`; S.pick = b => pick(+b.dataset.v === q.read, b);
+}
+
+/* ---------- the Piscina: three numbers, the first thing a new player meets ---------- */
+function piscina() {
+  const goals = POOL.map(Number), S = table('La Piscina', goals.length, 0), { t } = S; $('#toM').hidden = true; $('#toG').hidden = !HUB; let k = -1;
+  const arm = () => {
+    k++; settle(); S.dot(k); S.task(`Posa el <b>${goals[k]}</b>`); S.ctl.innerHTML = '';
+    work(S, String(goals[k]), 0, { feet: 'full', done: async goal => {
+      S.mark(k, true); const end = k === goals.length - 1; if (end) { prog = { ...prog, piscina: true }; save(); }
+      cheer(S, `Sí! L'àbac marca ${goal}.`, end); await sleep(1500); if (!t.on) return; end ? mapa() : arm();
+    } });
+  };
+  arm();
+}
+
+/* ---------- a project: 15 questions; the help goes away from ex00 to ex02 ---------- */
 function projecte(i) {
-  const P = PROJECTS[i], t = enter(P.name, true, HUE[P.circle]), qs = P.ex.flat(), root = $('#joc');
-  here = i; tight = true;
-  // three blocks: what is above the abacus, the stage (the box the board measures) and what is under it (style.css)
-  root.innerHTML = `<div class="head"><div class="hud col"><nav class="exrow" aria-label="Exercicis">${['ex00', 'ex01', 'ex02'].map(l => `<span>${l}</span>`).join('')}</nav>
-      <span class="steps" id="dots" role="img" aria-label="Preguntes">${qs.map((_, j) => `<i${j && j % 5 === 0 ? ' class="gap"' : ''}></i>`).join('')}</span></div>
-    <p class="status tip" id="tip" role="status" aria-live="polite"></p>
-    <p class="task" id="task"></p></div>
-    <div class="stage" id="stage"></div>
-    <div class="tail" id="tail"></div>`;
-  const host = $('#stage'), tail = $('#tail'), chips = [...root.querySelectorAll('.exrow span')], dots = [...$('#dots').children];
-  // run[k] is { tries, helped } of question k, the one thing handIn judges; it is written once, by record(). k is the question on screen.
-  const run = [];
-  let k = -1, q, pl, n, bn = 0, rods, stage, tries, helped, busy, reading, op, done = null;
-  const tip = (txt, cls) => { const e = $('#tip'); e.className = 'status tip' + (cls ? ' ' + cls : ''); e.textContent = txt; };
-  // the room under the columns, as the spec table «Un projecte» says, for every kind of question: the digits and what they are worth in ex00, the letters in ex01, nothing in ex02 until the hint is asked
-  const look = () => { const e = Math.floor(k / 5); return helped && e === 2 ? 'letter' : FEET[e]; };
-  const target = () => pl.stages[Math.min(stage, pl.stages.length - 1)];
-  const start = () => reading ? "Mira l'àbac i tria el nombre que marca." : op ? "Fes l'operació a l'àbac i prem Comprova." : "Posa el número a l'àbac i prem Comprova.";
-
+  const P = PROJECTS[i], qs = P.ex.flat(), S = table(P.name, qs.length, P.circle), { t } = S, run = []; here = i;
+  let k = -1, q, w, tries, helped, busy, done = null;
   function arm() {
-    k++; q = qs[k]; reading = q.read != null;
-    pl = reading ? { start: q.read, stages: [q.read], goal: q.read } : plan(q.q);
-    n = Math.max(3, String(Math.max(pl.start, ...pl.stages)).length);
-    op = !reading && /\D/.test(q.q);
-    tries = 0; helped = false; busy = false; stage = 0; rods = write(pl.start, n); openAt = performance.now() + SETTLE;
-    tryAt = 0; hn?.stop();
-    // one abacus for the questions with the same number of columns; another when the number changes
-    if (!bd || bn !== n) {
-      bd?.stop(); host.innerHTML = ''; bd = board(host, { n, feet: look(), tone }); hn = hints(bd); bn = n;
-      bd.onMove(moved);
-      // a question of reading does not let the beads move (the board is locked): say why when one is touched
-      bd.el.addEventListener('click', e => { if (reading && !busy && e.target.closest('.bead')) tip("En aquesta pregunta les boles no es mouen. Llegeix el nombre i tria'l a sota."); });
-    }
-    for (const b of bd.el.querySelectorAll('.wave')) b.classList.remove('wave');
-    bd.set(rods); bd.lock(reading); bd.feet(look());
-    chips.forEach((c, j) => c.classList.toggle('on', j === Math.floor(k / 5))); dots.forEach((d, j) => d.classList.toggle('cur', j === k));
-    tail.innerHTML = reading ? `<div class="opts">${q.opts.map(v => `<button class="btn soft" data-v="${v}">${v}</button>`).join('')}<button class="btn soft" id="hintb">Dona'm una pista</button></div>`
-      : `<div class="acts"><button class="btn" id="chk">Comprova</button><button class="btn soft" id="rst">Reinicia</button><button class="btn soft" id="hintb">Dona'm una pista</button></div>`;
-    $('#task').innerHTML = reading ? "Quin nombre marca l'àbac?" : op ? q.q.replace(/\D/g, o => ` ${SIGN[o]} `) + ' = <b>?</b>' : `Escriu el <b>${q.q}</b>`;
-    tip(start());
+    k++; q = qs[k]; tries = 0; helped = busy = false; w = null; settle(); S.dot(k); const e = Math.floor(k / 5), feet = ['full', 'full', 'letter'][e];
+    if (q.read != null) { read(S, q, 'letter', pick); S.ctl.insertAdjacentHTML('beforeend', '<button class="btn soft" id="hint">Ajuda</button>'); return; }
+    S.task(/\D/.test(q.q) ? `${sumOf(q.q)} <s>=</s> <b id="res">?</b>` : `Posa el <b>${tinted(q.q)}</b>`);
+    S.ctl.innerHTML = `${e || /[x:]/.test(q.q) ? '<button class="btn soft" id="hint">Ajuda</button>' : ''}<button class="btn soft" id="rst">Torna a començar</button>${e ? '<button class="btn" id="chk">✓ Ja està</button>' : ''}`;
+    w = work(S, q.q, e, { feet, done: right });
   }
-  function oops(txt) {
-    const ab = bd.el; ab.classList.remove('shake'); void ab.offsetWidth; ab.classList.add('shake'); tone(150, 0, 0.45, 0.16, 'triangle');
-    tip(txt, 'oops');
+  // The answer is kept once; the last one hands the project in at once, before any wait: leaving in the pause keeps the mark, leaving earlier keeps nothing
+  function record() { run[k] = { tries, helped }; S.mark(k, firstTry(run[k])); if (k === qs.length - 1) { done = handIn(prog, i, run); prog = done.prog; save(); } }
+  const go = () => k === qs.length - 1 ? finish() : arm();
+  async function right(goal = q.read) {
+    busy = true; record(); if ($('#res')) $('#res').innerHTML = tinted(goal); for (const b of S.ctl.children) b.disabled = true;
+    cheer(S, q.read != null ? `Sí! L'àbac marca ${goal}.` : /\D/.test(q.q) ? `Molt bé! ${q.q.replace(/\D/g, o => ` ${SIGN[o]} `)} = ${goal}` : `Molt bé! L'àbac marca ${goal}.`, k === qs.length - 1); await sleep(1500); if (t.on) go();
   }
-  // The answer to the question on screen, kept once. The last one hands the project in at once, before any wait: leaving in the pause keeps the mark, and
-  // leaving earlier keeps nothing (prog is replaced here and nowhere else, so the button of the sound never saves a mark that was not earned).
-  function record() {
-    run[k] = { tries, helped }; dots[k].classList.add(firstTry(run[k]) ? 'ok' : 'late');
-    if (k === qs.length - 1) { done = handIn(prog, i, run); prog = done.prog; save(); }
+  function pick(ok, b) { if (busy) return; if (ok) return right(); tries++; b.disabled = true; low(); bd.shake(); S.say('No és aquest. La bola de dalt val 5 i les de baix, 1.', 'oops'); }
+  async function check() {
+    const v = w.value(); if (v === w.pl.goal) return;   // right but not tidy: the frog already says what is left
+    tries++; low(); bd.shake(); settle(); if (tries < 2) return S.say(`Encara no: ara l'àbac marca ${v}. Continua, o demana ajuda.`, 'oops');
+    busy = true; w.stop(); record(); for (const b of S.ctl.children) b.disabled = true; S.say('Mira com es fa, pas a pas.'); await sleep(1100); if (!t.on) return; await w.play(); if (!t.on) return;
+    if ($('#res')) $('#res').innerHTML = tinted(w.pl.goal); S.say(`I ja hi som: ${w.pl.goal}.`); await sleep(1500); if (t.on) go();
   }
-  const next = () => k === qs.length - 1 ? finish() : arm();
-  async function right() {
-    busy = true; hn.stop(); bd.lock(true); record();
-    const lit = [...bd.el.querySelectorAll('.bead.on')];
-    tip(reading ? `Sí! L'àbac marca ${pl.goal}.` : `Correcte! L'àbac marca ${pl.goal}.`, 'go');
-    if (op) $('#task').lastElementChild.textContent = pl.goal;
-    lit.forEach((b, j) => { const p = mid(b), h = b.dataset.deck === 'hi' ? 44 : HUES[b.dataset.p]; b.style.setProperty('--d', j * 70); b.classList.add('wave'); FX.burst(p.x, p.y, h, 12, p.w * 2); });
-    chime([523, 659, 784, 1047, 1319]); FX.celebrate(k === qs.length - 1 ? 16 : 8);
-    await sleep(1100); if (!t.on) return;
-    next();
-  }
-  // the second mistake: the question is recorded as missed, and the abacus solves itself step by step (the board is locked while it does) before the next one
-  async function solve() {
-    busy = true; record(); bd.lock(true); tip('Mira com es fa, pas a pas.', 'oops');
-    await hn.play(pl.goal, () => t.on);
-    if (!t.on) return;
-    rods = bd.rods();   // play moves the beads through set(), which does not tell onMove
-    tip(`Ara l'àbac marca ${pl.goal}.${k === qs.length - 1 ? '' : ' Passem a la pregunta següent.'}`);
-    await sleep(900); if (!t.on) return;
-    next();
-  }
-  function check(at) {
-    if (busy || at < tryAt) return;
-    const v = valueOf(rods);
-    if (v === pl.goal && tidy(rods)) return right();
-    tries++; tryAt = at + SETTLE;   // the right number on an abacus that is not tidy is a miss too
-    if (tries > 1) return solve();
-    hn.strip(pl.goal);
-    oops(v !== pl.goal ? `Ara l'àbac marca ${v}; ha de marcar ${pl.goal}.` : "El nombre és correcte, però cal endreçar l'àbac: fes el canvi.");
-  }
-  // the hint: the question stops counting (before anything is drawn: the strip of a question of reading prints the answer), and the move to make is drawn on the abacus
-  function hint() {
-    if (busy) return;
-    helped = true; bd.feet(look());
-    if (reading) { hn.strip(); return tip('Mira què val cada bola i suma-ho.'); }
-    const to = target(), m = nextMove(rods, to);
-    hn.strip(to);
-    if (!m) return tip("L'àbac ja marca el resultat. Prem Comprova!", 'go');
-    hn.show(m, to); tip("Mira la pista dibuixada sobre l'àbac.");
-  }
-  function moved(r, m) {
-    if (busy) return;
-    rods = r; hn.stop();
-    const j = pl.stages.lastIndexOf(valueOf(rods)); if (j >= stage) stage = j + 1;
-    if (rods[m.p][m.deck] > m.was) { const c = mid(m.bead); FX.burst(c.x, c.y, m.deck === 'hi' ? 44 : HUES[m.p], 7, c.w * 1.3); }
-  }
-  // the end: the mark, what it gives, what to go over and the badges that came with it
   function finish() {
-    const r = done; hn.stop(); bd.lock(true);
-    for (const b of tail.querySelectorAll('button')) b.disabled = true;
-    openAt = performance.now() + SETTLE;   // the buttons of the panel ignore a tap that was meant for what was here before
-    r.n >= VALID ? chime([523, 659, 784, 1047, 1319]) : tone(196, 0, 0.5, 0.12, 'triangle');
-    tip(r.n >= VALID ? 'Projecte acabat!' : 'Projecte acabat. Mira què cal repassar.', r.n >= VALID ? 'go' : '');
-    panel(host, `<h2>Nota ${r.n}</h2>
-      <p class="lead${r.n >= VALID ? ' go' : ''}">${r.n >= VALID ? `Validat ✓${r.gain ? ` · +${r.gain} XP` : ''}` : r.best >= VALID ? `Aquesta vegada no arriba a ${VALID}, però ja el tens validat.` : `Per validar cal una nota de ${VALID}.`}</p>
-      ${r.redo.length ? `<p class="lead">Per repassar: ${llista(r.redo)}.</p>` : ''}
-      ${r.best && r.best >= r.n ? `<p class="lead">La teva millor nota continua sent ${r.best}.</p>` : ''}
-      ${r.news.length ? `<p class="lead go">${r.news.length > 1 ? 'Insígnies noves' : 'Insígnia nova'}: ${llista(r.news)}</p>` : ''}
-      <button class="btn" id="bk">Torna al mapa</button><button class="link" id="rp">Torna-hi</button>`);
+    const r = done, ok = r.n >= VALID; ok ? win() : tone(196, 0, 0.5, 0.12, 'triangle');
+    S.end(`<h2>${ok ? 'Projecte superat!' : 'Projecte acabat'}</h2>${stars(r.n)}<p>Nota ${r.n}${r.gain ? ` · <b>+${r.gain} XP</b>` : ''}</p>${ok ? '' : `<p>${r.best >= VALID ? 'Ja el tens superat: la teva millor nota no canvia.' : `Amb un ${VALID} el tindràs superat.`}</p>`}${gained(r)}`); if (ok) scene.celebrate(16);
   }
-
-  root.onclick = e => {
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (b.id === 'bk') mapa();
-    else if (b.id === 'rp') projecte(i);
-    else if (b.id === 'chk') check(e.timeStamp);
-    else if (b.id === 'hintb') hint();
-    else if (b.id === 'rst') { if (busy) return; rods = write(pl.start, n); stage = 0; hn.stop(); bd.set(rods); tip(start()); tone(330, 0, 0.12, 0.06); }
-    else if ('v' in b.dataset) {
-      if (busy || e.timeStamp < tryAt) return;
-      if (+b.dataset.v === pl.goal) return right();
-      tries++; tryAt = e.timeStamp + SETTLE; b.disabled = true; oops("No és aquest. Compta les boles que toquen la barra.");
-    }
+  S.root.onclick = e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return; buttons(b, () => projecte(i)); if (busy) return;
+    if (b.dataset.v) S.pick(b);
+    else if (b.id === 'hint') { helped = true; b.disabled = true; if (w) w.ask(); else { bd.feet('full'); S.say('Mira què val cada columna i llegeix-ho tot junt.'); } }
+    else if (b.id === 'rst') { if (!w.busy()) w.start(); }
+    else if (b.id === 'chk') { if (!w.busy()) check(); }
   };
-  arm();
+  const main = S.root.onclick, begin = () => { S.root.onclick = main; arm(); };
+  WARM[i] ? warm(S, i, begin) : arm();
 }
 
-/* ---------- the exam of a circle: six questions of its projects, one answer each, no hints, saved by the sixth ---------- */
-// Each question is answered once (right or wrong) and then «Segueix» moves on; the abacus is bare (feet 'none') and there is no hint button. Nothing is saved before the
-// sixth answer, so leaving in the middle keeps nothing; the sixth is handed in at once (examIn), before any wait, so leaving in the pause after it keeps the result.
+/* ---------- the exam of a circle: six questions, one answer each, no help ---------- */
 function examen(c) {
-  const t = enter(`Examen del cercle ${c}`, true, HUE[c]), qs = exam(c, Math.random), root = $('#joc');
-  tight = true;
-  root.innerHTML = `<div class="head"><div class="hud"><span class="steps" id="dots" role="img" aria-label="Sis preguntes">${qs.map(() => '<i></i>').join('')}</span></div>
-      <p class="status tip" id="tip" role="status" aria-live="polite"></p>
-      <p class="task" id="task"></p></div>
-    <div class="stage" id="stage"></div>
-    <div class="tail" id="tail"></div>`;
-  const host = $('#stage'), tail = $('#tail'), dots = [...$('#dots').children];
-  // run[k] is true when question k was right at its one answer; res is what examIn says once the sixth is in
-  const run = [];
-  let k = -1, q, pl, n, bn = 0, rods, busy, reading, op, res = null;
-  const tip = (txt, cls) => { const e = $('#tip'); e.className = 'status tip' + (cls ? ' ' + cls : ''); e.textContent = txt; };
-  const start = () => reading ? "Mira l'àbac i tria el nombre que marca." : op ? "Fes l'operació a l'àbac i prem Comprova." : "Posa el número a l'àbac i prem Comprova.";
-
+  const qs = exam(c, Math.random), S = table(`Examen del cercle ${c}`, qs.length, c), { t } = S, run = []; let k = -1, q, w, busy, res;
   function arm() {
-    k++; q = qs[k]; reading = q.read != null;
-    pl = reading ? { start: q.read, goal: q.read } : plan(q.q);
-    n = Math.max(3, String(Math.max(pl.start, ...(pl.stages || []))).length);
-    op = !reading && /\D/.test(q.q);
-    busy = false; rods = write(pl.start, n); openAt = performance.now() + SETTLE;
-    if (!bd || bn !== n) {
-      bd?.stop(); host.innerHTML = ''; bd = board(host, { n, feet: 'none', tone }); bn = n;
-      bd.onMove(moved);
-      bd.el.addEventListener('click', e => { if (reading && !busy && e.target.closest('.bead')) tip("En aquesta pregunta les boles no es mouen. Llegeix el nombre i tria'l a sota."); });
-    }
-    for (const b of bd.el.querySelectorAll('.wave')) b.classList.remove('wave');
-    bd.set(rods); bd.lock(reading);
-    dots.forEach((d, j) => d.classList.toggle('cur', j === k));
-    tail.innerHTML = reading ? `<div class="opts">${q.opts.map(v => `<button class="btn soft" data-v="${v}">${v}</button>`).join('')}<button class="btn" id="nx" disabled>Segueix</button></div>`
-      : `<div class="acts two"><button class="btn" id="chk">Comprova</button><button class="btn soft" id="nx" disabled>Segueix</button></div>`;
-    $('#task').innerHTML = reading ? "Quin nombre marca l'àbac?" : op ? q.q.replace(/\D/g, o => ` ${SIGN[o]} `) + ' = <b>?</b>' : `Escriu el <b>${q.q}</b>`;
-    tip(start());
+    k++; q = qs[k]; busy = false; w = null; settle(); S.dot(k); if (q.read != null) return read(S, q, 'none', ok => { if (!busy) answer(ok, q.read); });
+    S.task(/\D/.test(q.q) ? `${sumOf(q.q)} <s>=</s> <b id="res">?</b>` : `Posa el <b>${tinted(q.q)}</b>`); S.ctl.innerHTML = '<button class="btn soft" id="rst">Torna a començar</button><button class="btn" id="chk">✓ Ja està</button>';
+    w = work(S, q.q, 2, { feet: 'none', done: goal => answer(true, goal) });
   }
-  // The answer of the question on screen, kept once. The sixth is handed in here (examIn), nothing before it is saved.
-  function log(ok) {
-    run[k] = ok; dots[k].classList.add(ok ? 'ok' : 'late');
-    if (k === qs.length - 1) { res = examIn(prog, c, qs, run); res.first = res.good && !prog.exams[c]; prog = res.prog; save(); }
+  // the sixth answer is handed in here; nothing is saved before it
+  async function answer(ok, goal) {
+    busy = true; const v = w?.value(); w?.stop(); run[k] = ok; S.mark(k, ok); if (k === qs.length - 1) { res = examIn(prog, c, qs, run); res.first = res.good && !prog.exams[c]; prog = res.prog; save(); }
+    if ($('#res')) $('#res').innerHTML = tinted(goal); for (const b of S.ctl.children) b.disabled = true;
+    if (ok) { cheer(S, `Correcte: ${goal}!`, k === qs.length - 1); await sleep(1400); if (t.on) go(); return; }
+    low(); S.say(w ? `L'àbac marcava ${v} i havia de marcar ${goal}.` : `No era aquest: l'àbac marca ${goal}.`, 'oops'); settle(); S.ctl.innerHTML = '<button class="btn" id="nx">Segueix</button>'; $('#nx').focus({ preventScroll: true });
   }
-  // busy first (a second tap, or another option together with the first, finds the question answered), then the answer is kept; «Segueix» comes after a pause
-  async function answer(ok, said) {
-    busy = true; bd.lock(true); log(ok);
-    for (const b of tail.querySelectorAll('button:not(#nx)')) b.disabled = true;
-    if (ok) { tip(`Correcte! L'àbac marca ${pl.goal}.`, 'go'); chime([523, 659, 784]); FX.celebrate(k === qs.length - 1 ? 16 : 6); }
-    else { tip(said, 'oops'); tone(150, 0, 0.45, 0.16, 'triangle'); }
-    if (op) $('#task').lastElementChild.textContent = pl.goal;
-    await sleep(600);
-    if (!t.on) return;   // left during the pause: this screen is over, «Segueix» is not for it to enable
-    const nx = $('#nx'); nx.disabled = false; nx.focus({ preventScroll: true });
-  }
-  function check() {
-    if (busy) return;
-    const v = valueOf(rods);
-    answer(v === pl.goal && tidy(rods), v === pl.goal ? "El nombre és correcte, però l'àbac no està endreçat." : `L'àbac marcava ${v}; havia de marcar ${pl.goal}.`);
-  }
-  function moved(r, m) {
-    if (busy) return;
-    rods = r;
-    if (rods[m.p][m.deck] > m.was) { const b = mid(m.bead); FX.burst(b.x, b.y, m.deck === 'hi' ? 44 : HUES[m.p], 7, b.w * 1.3); }
-  }
-  // the end: how many were right, whether the exam is passed and what that gives and opens, and what to go over
+  const go = () => k === qs.length - 1 ? finish() : arm();
   function finish() {
-    const r = res; bd.lock(true);
-    for (const b of tail.querySelectorAll('button')) b.disabled = true;
-    openAt = performance.now() + SETTLE;   // the buttons of the panel ignore a tap that was meant for what was here before
-    r.good ? chime([523, 659, 784, 1047, 1319]) : tone(196, 0, 0.5, 0.12, 'triangle');
-    tip(r.good ? 'Examen superat!' : 'Examen acabat. Mira què cal repassar.', r.good ? 'go' : '');
-    panel(host, `<h2>${r.score} de ${qs.length}</h2>
-      <p class="lead${r.good ? ' go' : ''}">${r.good ? `Superat ✓${r.gain ? ` · +${r.gain} XP` : ' · 0 XP: ja el tenies superat.'}` : `Per superar l'examen calen ${EXAM_PASS} de ${qs.length}.`}</p>
-      ${r.first && c < CIRCLES.length - 1 ? `<p class="lead go">S'ha obert el cercle ${c + 1}.</p>` : ''}
-      ${r.redo.length ? `<p class="lead">Per repassar: ${llista(r.redo.map(i => PROJECTS[i].name))}.</p>` : ''}
-      ${r.news.length ? `<p class="lead go">${r.news.length > 1 ? 'Insígnies noves' : 'Insígnia nova'}: ${llista(r.news)}</p>` : ''}
-      <button class="btn" id="bk">Torna al mapa</button><button class="link" id="rp">Un altre examen</button>`);
+    const r = res; r.good ? win() : tone(196, 0, 0.5, 0.12, 'triangle'); if (r.good) scene.celebrate(16);
+    S.end(`<h2>${r.good ? 'Examen superat!' : `${r.score} de ${qs.length}`}</h2><p>${r.good ? `${r.score} de ${qs.length}${r.gain ? ` · <b>+${r.gain} XP</b>` : ''}` : `Per superar l'examen calen ${EXAM_PASS} de ${qs.length}.`}</p>${r.first && c < CIRCLES.length - 1 ? `<p class="gold">S'ha obert el cercle ${c + 1}!</p>` : ''}${r.redo.length ? `<p>Per repassar: ${list(r.redo.map(i => PROJECTS[i].name))}.</p>` : ''}${gained(r)}`);
   }
-
-  root.onclick = e => {
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (b.id === 'bk') mapa();
-    else if (b.id === 'rp') examen(c);
-    else if (b.id === 'chk') check();
-    else if (b.id === 'nx') k === qs.length - 1 ? finish() : arm();
-    else if ('v' in b.dataset) { if (!busy) answer(+b.dataset.v === pl.goal, `No és aquest: l'àbac marcava ${pl.goal}.`); }
-  };
+  S.root.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; buttons(b, () => examen(c)); if (b.id === 'nx') go(); else if (busy) return; else if (b.dataset.v) S.pick(b); else if (b.id === 'rst') { if (!w.busy()) w.start(); } else if (b.id === 'chk' && !w.busy() && w.value() !== w.pl.goal) answer(false, w.pl.goal); };
   arm();
 }
 
-/* ---------- «Caça l'errada»: three abacuses, one after the other; from none to two of them show another number ---------- */
-// Each one says «Aquest àbac marca N» and is locked. «És correcte» of a wrong one, or «No és correcte» of a right one, is a miss; «No és correcte» of a wrong one unlocks
-// it to be fixed, with one «Comprova». The third is handed in at once (sheetIn), before any wait; leaving earlier keeps nothing.
+/* ---------- «Caça l'errada»: three abacuses; from none to two of them show another number ---------- */
 function full() {
-  const t = enter("Caça l'errada", true, 40), bs = sheet(Math.random), root = $('#joc');
-  tight = true;
-  root.innerHTML = `<div class="head"><div class="hud"><span class="steps" id="dots" role="img" aria-label="Tres àbacs">${bs.map(() => '<i></i>').join('')}</span></div>
-      <p class="status tip" id="tip" role="status" aria-live="polite"></p>
-      <p class="task" id="task"></p></div>
-    <div class="stage" id="stage"></div>
-    <div class="tail" id="tail"></div>`;
-  const host = $('#stage'), tail = $('#tail'), dots = [...$('#dots').children], run = [];
-  let k = -1, B, rods, busy, res = null;
-  const tip = (txt, cls) => { const e = $('#tip'); e.className = 'status tip' + (cls ? ' ' + cls : ''); e.textContent = txt; };
-
-  function arm() {
-    k++; B = bs[k]; busy = false; rods = B.rods.map(r => ({ ...r })); openAt = performance.now() + SETTLE;
-    if (!bd) { bd = board(host, { n: 3, feet: 'letter', tone }); bd.onMove(r => { if (!busy) rods = r; }); }
-    bd.set(rods); bd.lock(true);
-    dots.forEach((d, j) => d.classList.toggle('cur', j === k));
-    $('#task').innerHTML = `Aquest àbac marca <b>${B.says}</b>`;
-    tail.innerHTML = `<div class="acts two"><button class="btn" id="yes">És correcte</button><button class="btn soft" id="no">No és correcte</button></div>`;
-    tip("Mira'l bé: és veritat?");
-  }
+  const bs = sheet(Math.random), S = table("Caça l'errada", bs.length, 2), { t } = S, run = []; let k = -1, B, rods, busy, fixing, res;
+  function arm() { k++; B = bs[k]; busy = fixing = false; rods = B.rods.map(r => ({ ...r })); settle(); S.dot(k); const b = S.abacus(3); b.feet('letter'); b.set(rods); b.lock(true); b.onSwap(null); b.onMove(moved); S.task(`Aquí diu <b>${tinted(B.says)}</b>`); S.say("Mira bé l'àbac: és veritat?"); S.ctl.innerHTML = '<button class="btn" id="yes">Sí, és correcte</button><button class="btn red" id="no">No, hi ha una errada</button>'; }
+  function moved(r) { rods = r; if (fixing && !busy && valueOf(rods) === B.says && tidy(rods)) answer(true, `Arreglat! Ara marca ${B.says}.`); }
   async function answer(ok, said) {
-    const last = k === bs.length - 1;
-    busy = true; bd.lock(true); run[k] = ok; dots[k].classList.add(ok ? 'ok' : 'late');
-    if (last) { res = sheetIn(prog, run); prog = res.prog; save(); }
-    for (const b of tail.querySelectorAll('button')) b.disabled = true;
-    if (ok) { tip(said, 'go'); chime([523, 659, 784]); FX.celebrate(6); }
-    else { tip(said, 'oops'); tone(150, 0, 0.45, 0.16, 'triangle'); }
-    await sleep(ok ? 1100 : 2000); if (!t.on) return;
-    last ? finish() : arm();
+    const end = k === bs.length - 1; busy = true; bd.lock(true); run[k] = ok; S.mark(k, ok); if (end) { res = sheetIn(prog, run); prog = res.prog; save(); } for (const b of S.ctl.children) b.disabled = true;
+    if (ok) cheer(S, said, end); else { low(); bd.shake(); S.say(said, 'oops'); } await sleep(ok ? 1500 : 2400); if (!t.on) return; end ? finish() : arm();
   }
   function finish() {
-    const r = res, bad = bs.flatMap((b, i) => b.bad ? [`l'àbac ${i + 1} (marcava ${valueOf(b.rods)}, no ${b.says})`] : []);
-    openAt = performance.now() + SETTLE;
-    r.good ? chime([523, 659, 784, 1047, 1319]) : tone(196, 0, 0.5, 0.12, 'triangle');
-    tip(r.good ? 'Full perfecte!' : 'Full acabat.', r.good ? 'go' : '');
-    panel(host, `<h2>${3 - r.missed.length} de 3</h2>
-      <p class="lead${r.good ? ' go' : ''}">${r.good ? (r.gain ? `Full perfecte ✓ · +${r.gain} XP` : 'Full perfecte ✓ · 0 XP: valida més projectes per sumar-ne.') : 'Per sumar XP cal encertar els tres.'}</p>
-      <p class="lead">${bad.length ? `Tenien una errada: ${llista(bad)}.` : 'Tots tres àbacs eren correctes.'}</p>
-      ${r.news.length ? `<p class="lead go">${r.news.length > 1 ? 'Insígnies noves' : 'Insígnia nova'}: ${llista(r.news)}</p>` : ''}
-      <button class="btn" id="bk">Torna al mapa</button><button class="link" id="rp">Un altre full</button>`);
+    const r = res, bad = bs.flatMap((b, i) => b.bad ? [`el ${i + 1} marcava ${valueOf(b.rods)}, no ${b.says}`] : []); r.good ? win() : tone(196, 0, 0.5, 0.12, 'triangle');
+    S.end(`<h2>${r.good ? 'Tots tres!' : `${3 - r.missed.length} de 3`}</h2><p>${bad.length ? `Hi havia errades: ${list(bad)}.` : 'Tots tres àbacs eren correctes.'}</p>${r.good ? r.gain ? `<p><b>+${r.gain} XP</b></p>` : '' : '<p>Per guanyar XP has d’encertar els tres.</p>'}${gained(r)}`);
   }
-
-  root.onclick = e => {
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (b.id === 'bk') mapa();
-    else if (b.id === 'rp') full();
-    else if (busy) return;
-    else if (b.id === 'yes') answer(!B.bad, B.bad ? `No ho era: marcava ${valueOf(B.rods)}.` : 'Sí, era correcte!');
-    else if (b.id === 'no') {
-      if (!B.bad) return answer(false, `Sí que ho era: marcava ${B.says}.`);
-      bd.lock(false); openAt = performance.now() + SETTLE;
-      tail.innerHTML = `<div class="acts two"><button class="btn" id="chk">Comprova</button></div>`;
-      tip(`Ben vist! Arregla'l perquè marqui ${B.says} i prem Comprova.`, 'go');
-    }
-    else if (b.id === 'chk') { const v = valueOf(rods), ok = v === B.says && tidy(rods); answer(ok, ok ? `Arreglat! Ara marca ${B.says}.` : `Ara marca ${v}; havia de marcar ${B.says}.`); }
+  S.root.onclick = e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return; buttons(b, full); if (busy) return;
+    if (b.id === 'yes') answer(!B.bad, B.bad ? `Hi havia una errada: marcava ${valueOf(B.rods)}.` : 'Sí, era correcte!');
+    else if (b.id === 'no') { if (!B.bad) return answer(false, `Era correcte: marcava ${B.says}.`); fixing = true; settle(); bd.lock(false); S.say(`Ben vist! Mou les boles perquè marqui <b>${B.says}</b>.`, 'good'); S.ctl.innerHTML = '<button class="btn" id="chk">✓ Ja està</button>'; }
+    else if (b.id === 'chk') answer(false, `Ara marca ${valueOf(rods)} i havia de marcar ${B.says}.`);
   };
   arm();
 }
 
-soBtn(); paintXp();
-prog.piscina || OPEN ? mapa() : piscina();
+soBtn(); paintXp(); prog.piscina || OPEN ? mapa() : piscina();

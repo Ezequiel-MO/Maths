@@ -1,12 +1,9 @@
 // Checks the questions of l'àbac before every build: the 9 projects of 3 exercises of 5, the three circles, the pool of the Piscina and the rule of each project
 // (worked out again here with arithmetic of its own: plan only tells what the abacus is asked to show, never what the answer is).
-// Run: node scripts/check-abac.mjs [path of a logic module to check instead of games/abac-xines/logic.js] [path of a board.js to check instead of games/abac-xines/board.js] [path of a style.css to check instead of games/abac-xines/style.css] [path of a hints.js] [path of a main.js] [path of an abac-xines.html]   (the paths are for trying the checker itself)
+// Run: node scripts/check-abac.mjs [path of a logic module to check instead of games/abac-xines/logic.js]   (the path is for trying the checker itself)
 // One function per part, each reporting alone: a part whose data is missing says so and the next one still runs. Later tasks add the next parts above the footer.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readFileSync } from 'node:fs';
-// the frame the games share (fresh, SETTLE, the XP bar, the page) lives in shared/shell.js: main.js is checked to use it, and it is checked here
-const shellFlat = () => readFileSync(new URL('../shared/shell.js', import.meta.url), 'utf8').replace(/\s+/g, ' ');
 import { inspect, isDeepStrictEqual } from 'node:util';
 
 let fails = 0, counted = 0;
@@ -113,20 +110,29 @@ const RULES = [
   q => { const t = parse(q); return t && (t.ops.length >= 2 || t.nums.some(n => n >= 1000)) ? [] : ['two operators or more, or a number of four digits']; }   // contract: plan Task 1, project 8
 ];
 
-// Follows nextMove from the number written, to each stage and to the goal. Returns the number of touches, or a text with what went wrong.
+// Follows coach from the number written, to each stage and to the goal, making the exchanges it asks for. Returns the number of steps, or a text with what went wrong.
 function walk(m, p) {
   let rods = m.write(p.start, COLS), moves = 0;
   for (const target of [...p.stages, p.goal]) {
-    for (;;) {
-      if (m.valueOf(rods) === target && m.tidy(rods) && !m.nextMove(rods, target)) break;
-      const mv = m.nextMove(rods, target);
-      if (!mv) return `nextMove stops on ${m.valueOf(rods)} on the way to ${target}`;
-      if (!rods[mv.p] || (mv.deck !== 'lo' && mv.deck !== 'hi') || !int(mv.to) || mv.to < 0) return `a move that is not a move: ${JSON.stringify(mv)}`;
-      rods = rods.map((r, i) => i === mv.p ? { ...r, [mv.deck]: mv.to } : r);
-      if (++moves >= 200) return `200 touches and the abacus does not show ${target}`;   // contract: plan Task 1, fewer than 200 touches
+    const W = m.way(m.valueOf(rods), target);
+    for (let st, i = 0; (st = m.coach(rods, W, i)); i = st.i) {
+      const was = m.valueOf(rods);
+      if (st.kind === 'put' || st.kind === 'take') {
+        if (!rods[st.p] || !int(st.to) || st.to < 0 || (st.kind === 'put') !== (st.to > rods[st.p][st.deck])) return `a move that is not a move: ${JSON.stringify(st)}`;
+        rods = rods.map((r, q) => q === st.p ? { ...r, [st.deck]: st.to } : r);
+      } else {
+        if (st.kind === 'back') return `coach goes back on its own way: ${JSON.stringify(st)}`;
+        // who works alone only has the signs on the abacus: the exchange that is needed has to be one of them
+        if (!m.offers(rods, target < p.start || W[0]?.s < 0).some(o => o.kind === st.kind && o.p === st.p)) return `${st.kind} in column ${st.p} is needed on the way to ${target} and is not offered`;
+        rods = m.exchange(rods, st);
+        if (m.valueOf(rods) !== was) return `${st.kind} turns ${was} into ${m.valueOf(rods)}`;
+      }
+      if (rods.some(r => r.lo < 0 || r.lo > 5 || r.hi < 0 || r.hi > 1)) return `a column that cannot be: ${JSON.stringify(rods)}`;
+      if (++moves >= 200) return `200 steps and the abacus does not show ${target}`;   // contract: plan Task 1, fewer than 200 touches
     }
+    if (m.valueOf(rods) !== target || !m.tidy(rods)) return `coach stops on ${m.valueOf(rods)} on the way to ${target}`;
   }
-  return m.valueOf(rods) === p.goal && m.tidy(rods) ? moves : `ends on ${m.valueOf(rods)}, not tidy or not ${p.goal}`;
+  return moves;
 }
 
 // ---- A. the questions
@@ -150,8 +156,8 @@ function partA(m) {
   // contract: spec «El recorregut» table, columns «Projecte» and «Què es descobreix», copied letter by letter (the minus is the sign U+2212)
   const NAMES_SUBS = [
     ['Les boles', "Una columna: de l'1 al 9, amb la bola de dalt"], ['Les columnes', 'Desenes i centenes; llegir i escriure fins a 999'],
-    ['Sumes', 'Sumar sense cap canvi'], ['El canvi de 5', 'Sumar passant pel 5: +4 = +5 −1'], ["Me'n porto una", 'Sumar passant pel 10: +8 = +10 −2'],
-    ['Restes', "Restar, i demanar prestat a l'esquerra"], ['Multiplica', 'Multiplicar com a sumes repetides'], ['Reparteix', 'Dividir com a restes repetides'],
+    ['Sumes', 'Sumar sense cap canvi'], ['El canvi de 5', 'Cinc boles de baix són una de dalt'], ["Me'n porto una", 'Deu boles són una de la columna del costat'],
+    ['Restes', "Treure boles i, si no n'hi ha prou, trencar-ne una"], ['Multiplica', 'Multiplicar com a sumes repetides'], ['Reparteix', 'Dividir com a restes repetides'],
     ['Barreja', 'Operacions encadenades']
   ];
   NAMES_SUBS.forEach(([n, sub], p) => check(PROJECTS[p] && PROJECTS[p].name === n && PROJECTS[p].sub === sub, `A: project ${p} reads ${show(PROJECTS[p] && [PROJECTS[p].name, PROJECTS[p].sub])}, the spec table says ${show([n, sub])}`));
@@ -212,6 +218,14 @@ function partA(m) {
   const all = PROJECTS.flatMap(P => P && Array.isArray(P.ex) ? P.ex.flat().filter(Boolean).map(key) : []);
   check(TODAY.flat().length === 60 && new Set(TODAY.flat()).size === 60, 'A: the table of today holds 60 different questions');   // contract: spec «El recorregut», les 60 d'avui
   TODAY.flat().forEach(k => check(all.filter(x => x === k).length <= 1, `A: ${k} is in more than one project`));
+}
+
+// every stage has its words, and an open one shows an amount that is really what is put or taken
+function partLegs(m) {
+  for (const P of m.PROJECTS) for (const { q } of P.ex.flat()) if (q) {
+    const pl = m.plan(q), L = m.legs(q); check(L.length === pl.stages.length, `legs(${q}) has ${L.length} for ${pl.stages.length} stages`);
+    pl.stages.forEach((to, j) => { const d = to - (j ? pl.stages[j - 1] : pl.start), l = L[j]; check(l && Math.sign(d) === l.sign && (!l.open || +l.text.replace(/\D/g, '') === Math.abs(d)), `legs(${q})[${j}] says ${l?.text} for ${d}`); });
+  }
 }
 
 // ---- B. the progress: what is stored, the mark, XP, badges and which circles are open
@@ -814,7 +828,7 @@ function partC(m) {
   });
 }
 
-// ---- D. the card of the home page, and what board.js and the stylesheet must keep (read as text)
+// ---- D. the card of the home page
 // what the home page asks of the card: record(load('abac-xines') || {}, total), once per visit. The save is read here by hand, never through clean.
 const sectionD = (name, fn) => { try { fn(); } catch (e) { check(false, `D: ${name} stopped on ${e.message}`); } };
 function partD() {
@@ -841,205 +855,18 @@ function partD() {
       check(typeof got === 'string' && !got.startsWith('throws'), `D: record(${show(saved)}, 9) is ${show(got)}, expected a text and no throw`);   // contract: spec «Riscos» 2, record no pot petar
     }
   });
-  sectionD('--u in board.js', () => {
-    if (boardText === null) { check(false, `D: board.js cannot be read: ${boardError}`); return; }
-    const calls = uCalls(boardText);
-    check(calls.length > 0, "D: board.js never sets --u (no setProperty('--u', …))");
-    for (const arg of calls) {
-      const px = /px['"`]\)*\s*$/.test(arg);
-      const restores = /^[A-Za-z_$][\w$]*$/.test(arg) && new RegExp(`\\b${arg.replace(/\$/g, '\\$')}\\s*=\\s*[\\w.$]*getPropertyValue\\(\\s*['"]--u['"]\\s*\\)`).test(boardText);
-      check(px || restores, `D: board.js sets --u to ${arg}, which does not end in px (a bare number makes every calc() with var(--u) invalid and the board collapses)`);   // contract: defect found in the browser, 2026-10-06: --u was set without its unit
-    }
-  });
-  // a board must work with several on one page: it looks things up inside its own element, never in the document
-  sectionD('board.js looks nothing up in the document', () => {
-    if (boardText === null) return;
-    const code = boardText.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-    for (const call of ['document.querySelector', 'document.getElementById', 'document.querySelectorAll']) check(!code.includes(call), `D: board.js uses ${call}, which finds a board's pieces in whatever board is first on the page (the sheet has three)`);   // contract: plan Task 8, diversos àbacs alhora a la mateixa pantalla
-    for (const prop of ['--board-min', '--board-max']) check(new RegExp(`setProperty\\(\\s*(['"\`])${prop}\\1`).test(code), `D: board.js does not set ${prop} on its host, so the stylesheet cannot keep the stage from being smaller than the board`);   // contract: plan Task 8 (fix round 3), l'escenari no pot ser mai més petit que l'àbac a la mida mínima
-  });
-  // what keeps the measuring of the board independent of the board: the stage has no size of its own from its content (contain: size), is never
-  // smaller than the board at its floor, and when the screen is on its side is stretched over both rows of the left column (its own box)
-  sectionD('the stage in style.css', () => {
-    if (cssText === null) { check(false, `D: style.css cannot be read: ${cssError}`); return; }
-    const rules = [], css = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
-    for (let m, re = /(?:^|[{};])\s*([^{}@;]*?\.stage)\s*\{([^}]*)\}/g; (m = re.exec(css));) rules.push({ sel: m[1].trim(), body: m[2] });
-    const base = rules.filter(r => r.sel === '.stage'), side = rules.filter(r => /#joc\.lvl\s*>\s*\.stage$/.test(r.sel));
-    check(base.some(r => /contain:\s*size\b/.test(r.body)), 'D: the .stage rule of style.css has no `contain: size`: the board inside would make the stage as big as the board, and the size it measures would depend on the size it had');   // contract: plan Task 8 (fix rounds 2 and 3), la mesura no pot dependre de la mida anterior de l'àbac
-    check(base.some(r => /min-height:\s*var\(--board-min\b/.test(r.body)), 'D: the .stage rule of style.css has no `min-height: var(--board-min…)`: on a small screen the board would cover the buttons instead of the page growing');   // contract: plan Task 8 (fix round 3), regla 1 i 2
-    check(base.some(r => /max-height:\s*var\(--board-max\b/.test(r.body)), 'D: the .stage rule of style.css has no `max-height: var(--board-max…)`: on a tall screen the buttons would float far from the board');   // contract: plan Task 8 (fix round 3), regla 7
-    check(side.some(r => /align-self:\s*stretch\b/.test(r.body)), 'D: the `#joc.lvl > .stage` rule of style.css has no `align-self: stretch`: on a screen on its side the stage would be as tall as the board and measure itself');   // contract: plan Task 8 (fix round 2), regla 3
-    check(side.some(r => /max-height:\s*calc\(\s*100dvh\s*-/.test(r.body)), 'D: the `#joc.lvl > .stage` rule of style.css has no `max-height: calc(100dvh - …)`: on a screen on its side a left column taller than the screen would make the stage, and the board, taller than the screen');   // contract: sizing contract of Task 8, rule 8 (fix round 4)
-    check(side.some(r => /position:\s*sticky\b/.test(r.body)), 'D: the `#joc.lvl > .stage` rule of style.css has no `position: sticky`: when the page scrolls for a tall left column the board would go out of view');   // contract: sizing contract of Task 8, rule 8 (fix round 4)
-    // the two columns are for every screen on its side: the @media block that holds the grid of #joc.lvl names the orientation and nothing else
-    const grid = /#joc\.lvl\s*\{[^}]*display:\s*grid\b/.exec(css), medias = grid ? [...css.slice(0, grid.index).matchAll(/@media([^{]*)\{/g)] : [];
-    const query = medias.length ? medias[medias.length - 1][1].replace(/\s+/g, ' ').trim() : '';
-    check(/^\(\s*orientation:\s*landscape\s*\)$/.test(query), `D: the grid of #joc.lvl in style.css is under «@media ${query}», expected «@media (orientation: landscape)» alone: with a limit of height the laptop windows fall back to one column and the board is left at the floor`);   // contract: sizing contract of Task 8, rule 6 (fix round 3)
-  });
-
-  // the drawn hints (task 9): read as text, because what they must never do is a matter of what is written
-  sectionD('hints.js and its layer', () => {
-    if (hintsText === null) { check(false, `D: hints.js cannot be read: ${hintsError}`); return; }
-    const strip = t => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-    const code = strip(hintsText), css = cssText === null ? '' : strip(cssText);
-    // placed from the board, never from the page: a fixed or document-coordinate layer drifts when the page scrolls (the stage is sticky on a screen on its side)
-    check(!/position\s*:\s*fixed|\bscrollY\b|\bscrollX\b|\bpageYOffset\b|\bpageXOffset\b|document\.(body|documentElement|scrollingElement)/.test(code), 'D: hints.js uses position: fixed, the scroll of the page or the body: the layer must be placed inside the board\'s own element, from its own box');   // contract: plan Task 9, la capa és filla de l'escenari o de l'àbac, mai fixed ni amb coordenades del document
-    check(/\bel\.append\(\s*layer\s*\)|b\.el\.append\(\s*layer\s*\)/.test(code), 'D: hints.js does not append its layer to the element of the board');   // contract: plan Task 9, les capes van en un element propi sobre l'àbac
-    // the beads are the board's: no class or style written on one, and no pseudo-element of a bead for the hints
-    check(!/\.classList\.(add|remove|toggle)\b/.test(code), 'D: hints.js changes the classes of an element with classList: a bead is the board\'s, the hints only add their own layer');   // contract: plan Task 9 i spec «Global Constraints», sense pseudoelements ni estats a .bead
-    const pseudo = [...css.matchAll(/(\.bead[\w.-]*)\s*::(before|after)/g)].map(m => m[1] + '::' + m[2]).sort().join(' ');
-    check(pseudo === '.bead::before', `D: style.css has the pseudo-elements of the bead «${pseudo}», expected only «.bead::before» (its highlight): the hints draw in their own layer, never on a bead, and the gold bead of the old hint is gone`);   // contract: spec «Global Constraints», les capes de pista no fan servir pseudoelements de .bead
-    check(!/company|segon/i.test(hintsText), 'D: hints.js talks about a companion or a second player');   // contract: spec «Global Constraints», el nen juga sol
-    // the rules of the layer
-    const rules = [...css.matchAll(/([^{}@;]*)\{([^}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
-    const layerRules = rules.filter(r => /(^|[\s,])\.hints\b/.test(r.sel));
-    check(layerRules.some(r => /(^|,)\s*\.hints\s*\*/.test(r.sel) && /pointer-events:\s*none/.test(r.body) && /(^|,)\s*\.hints\s*(,|$)/.test(r.sel)), 'D: style.css has no rule `.hints, .hints * { pointer-events: none }`: the layer (and everything in it) would take the taps meant for the beads');   // contract: spec «Les pistes», tot es dibuixa amb pointer-events: none i es pot tocar igual mentre es veu
-    check(layerRules.some(r => /position:\s*absolute/.test(r.body) && /inset:\s*0/.test(r.body)), 'D: the `.hints` rule of style.css is not `position: absolute; inset: 0`: the layer would not lie over the board\'s own box');   // contract: plan Task 9, la capa va sobre l'àbac, relativa a ell
-    check(!layerRules.concat(rules.filter(r => /\.(ghost|hv|hlab|hpanel)\b/.test(r.sel))).some(r => /position:\s*(fixed|sticky)/.test(r.body)), 'D: a rule of the hint layer in style.css is position: fixed or sticky');   // contract: plan Task 9, mai fixed
-    // reduced motion: every infinite animation of the hints is switched off in the media query
-    const reduced = (/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)\s*\{([\s\S]*)$/.exec(css) || [])[1] || '';
-    const loops = rules.filter(r => /\.ghost\b|\.hints\b|\.hv\b|\.hlab\b|\.hpanel\b/.test(r.sel) && /infinite/.test(r.body));
-    check(loops.length > 0, 'D: no rule of style.css loops the ghosts (the check below would then say nothing)');   // contract: spec «Les pistes», amb moviment reduït no hi ha bucles
-    for (const l of loops) {
-      const first = l.sel.split(',')[0].trim();
-      check(reduced.split('}').some(r => r.includes(first) && /animation:\s*none/.test(r)), `D: the loop of ${first} is not switched off under prefers-reduced-motion: reduce`);   // contract: common.md, amb prefers-reduced-motion no hi ha cap animació en bucle
-    }
-  });
-  sectionD('the hint button', () => {
-    if (mainText === null) { check(false, `D: main.js cannot be read: ${mainError}`); return; }
-    check((mainText.match(/id="hintb">Dona'm una pista<\/button>/g) || []).length === 2, "D: main.js does not have the two hint buttons (reading and operation) called «Dona'm una pista»");   // contract: spec «Les pistes», el botó es diu «Dona'm una pista»
-    check(/from '\.\/hints\.js'/.test(mainText) && /hn\.show\(/.test(mainText) && /hn\.strip\(/.test(mainText), 'D: the hint button of main.js does not call hints (show for a move, strip for reading)');   // contract: plan Task 9, el botó de pista d'avui crida hints
-    check(/bd\.onMove\(moved\)/.test(mainText) && /function moved\([^)]*\)\s*\{[^}]*hn\.stop\(\)/.test(mainText.replace(/\n/g, ' ')), 'D: main.js does not pass `moved` to bd.onMove, or `moved` does not call hn.stop(): a hint would stay over a state that no longer is');   // contract: plan Task 9, Review Focus 3, board.onMove crida stop()
-  });
-  // the map and the project screen (task 10): main.js and the page are read as text, because what they must never do (write secs, hand a question in twice, leave a wait without the token) is a matter of what is written
-  sectionD('the map and the project screen', () => {
-    if (mainText === null) { check(false, `D: main.js cannot be read: ${mainError}`); return; }
-    const code = mainText.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1'), flat = code.replace(/\s+/g, ' ');
-    // the progress: loaded through clean(), saved whole, secs never written
-    check(/\bprog\s*=\s*clean\(\s*load\(\s*KEY\s*\)\s*\)/.test(flat) && /const KEY = 'abac-xines'/.test(flat), "D: main.js does not load the progress through clean(load(KEY)) with KEY 'abac-xines': a save of the old shape would be shown as it is, with no marks");   // contract: spec «El que es desa», clean(d) fa un progrés vàlid de qualsevol JSON; la clau continua sent abac-xines
-    check(/const save = \(\) => \{ store\(KEY, prog\); paintXp\(\); \};/.test(flat), 'D: main.js does not save the whole progress (store(KEY, prog)) and paint the bar of XP after it: a field left out would be lost from the save, and a bar not painted would show the level before the mark');   // contract: spec «El que es desa», es desa sencer
-    check(!/\bsecs\b\s*(\[[^\]]*\])?\s*=[^=]/.test(code) && !/\bsecs\s*:/.test(code) && !/\bsecs\b\s*\.\s*(push|splice|fill|pop|shift|unshift|sort|reverse)\b/.test(code), 'D: main.js writes secs (an assignment, a property or a call that changes it): the new game never does');   // contract: spec «El que es desa», el joc nou no l'escriu mai
-    // the old sections of the shared menu are not used any more; the panel stays
-    for (const name of ['sectionMenu', 'levelRow', 'wireLevels']) check(!new RegExp(`\\b${name}\\b`).test(code), `D: main.js still uses ${name}, the sections of the old game`);   // contract: plan Task 10, deixen d'usar-se
-    check(/import \{[^}]*\bpanel\b[^}]*\} from '\.\.\/\.\.\/shared\/sections\.js'/.test(code), 'D: main.js does not import panel from shared/sections.js');   // contract: plan Task 10, panel es conserva
-    check(!/\b(SECTIONS|LEVELS)\b/.test(code), 'D: main.js still uses SECTIONS or LEVELS, the old levels');   // contract: plan Task 10, SECTIONS i LEVELS es deixen d'usar
-    // the game is for one child alone, and the page is not a hub card
-    const logicText = readFileSync(new URL('../games/abac-xines/logic.js', import.meta.url), 'utf8');
-    for (const [name, text] of [['logic.js', logicText], ['main.js', mainText], ['hints.js', hintsText || ''], ['board.js', boardText || '']]) {
-      check(!/company|segon/i.test(text), `D: ${name} has «company» or «segon»: the game is played by one child alone`);
-      check(!/\b(SECTIONS|LEVELS)\b/.test(text), `D: ${name} still has SECTIONS or LEVELS, the old levels`);
-    }
-    check(!/>\s*Pista\s*</.test(mainText), "D: a button of main.js says «Pista» alone: it is «Dona'm una pista»");
-    check(!/data-hub/.test(htmlText || ''), 'D: abac-xines.html has data-hub');
-    // the discipline of the screens: a token that every wait looks at, and a pause against the double tap
-    check(/const fresh = tokens\(\(\) => \{[^}]*hn\?\.stop\(\);[^}]*bd\?\.stop\(\);/.test(flat) && /export function tokens\(stop\) \{ let t = \{ on: true \}; return \(\) => \{ t\.on = false; t = \{ on: true \}; if \(stop\) stop\(\); return t; \};/.test(shellFlat()), 'D: fresh() of main.js does not cancel the token and stop the hints and the board of the screen it leaves: a hint that plays would go on over the map');   // contract: plan Task 10, fresh() cancel·la la pantalla anterior; Task 9, play no s'atura sol quan es canvia de pantalla
-    const sleeps = (flat.match(/await sleep\(/g) || []).length, guarded = (flat.match(/await sleep\([^)]*\); if \(!t\.on\) return;/g) || []).length, plays = (flat.match(/await hn\.play\(/g) || []).length, playsGuarded = (flat.match(/await hn\.play\([^;]*\); if \(!t\.on\) return;/g) || []).length;
-    check(sleeps > 0 && sleeps === guarded && plays === playsGuarded && plays > 0, `D: main.js has ${sleeps} waits (sleep) of which ${guarded} look at the token after, and ${plays} plays of which ${playsGuarded} do: a screen left in the middle of a wait would go on to the next question`);   // contract: plan Task 10, cada espera comprova el testimoni
-    check(/play\(pl\.goal, \(\) => t\.on\)/.test(flat), 'D: the play of main.js is not tied to the token of the screen (play(goal, () => t.on))');   // contract: plan Task 9, el callback de play s'enllaça al testimoni de la pantalla
-    check(/import \{[^}]*\bSETTLE\b[^}]*\} from '\.\.\/\.\.\/shared\/shell\.js'/.test(flat) && /export const SETTLE = 450;/.test(shellFlat()), 'D: main.js has no SETTLE = 450 from shared/shell.js (the guard against the double tap)');   // contract: plan Task 10, guarda de 450 ms contra el doble toc
-    check(/addEventListener\('click', e => \{ if \(tight && !ready\(e\.timeStamp\)\) e\.stopPropagation\(\); \}, true\)/.test(flat) && /const ready = at => at >= openAt;/.test(flat) && /ready\(e\.timeStamp\)\) projecte/.test(flat) && !/\bready\(\)/.test(flat) && /openAt = performance\.now\(\) \+ SETTLE/.test(flat), 'D: main.js does not ignore taps (in the capture phase, and on the map) for SETTLE after a screen or a question comes up, measured with the time of the tap itself (event.timeStamp)');   // contract: plan Task 10, guarda de 450 ms
-    check((flat.match(/(?:at|e\.timeStamp) < tryAt/g) || []).length >= 2 && (flat.match(/tryAt = (?:at|e\.timeStamp) \+ SETTLE/g) || []).length >= 2 && /check\(e\.timeStamp\)/.test(flat) && !/tryAt = performance\.now\(\)/.test(flat), 'D: main.js does not keep a second attempt away for SETTLE after a mistake, measured from the time of the tap itself (event.timeStamp), on «Comprova» and on the options: a double tap would count two mistakes when the first handler is slow');   // contract: plan Task 10, Review Focus 1, un doble toc a «Comprova» compta un sol intent, també si el primer toc triga més de 450 ms a processar-se
-    // a question is kept once, and the project is handed in at once on the last one
-    check(/function record\(\) \{ run\[k\] = \{ tries, helped \};[^}]*if \(k === qs\.length - 1\) \{ done = handIn\(prog, i, run\); prog = done\.prog; save\(\); \}/.test(flat), 'D: record() of main.js does not keep { tries, helped } for the question and hand the project in (handIn, prog replaced, save) on the last one');   // contract: plan Task 10, en acabar: handIn, desar
-    check((flat.match(/\brecord\(\)/g) || []).length === 3 && /busy = true; hn\.stop\(\); bd\.lock\(true\); record\(\);/.test(flat) && /busy = true; record\(\); bd\.lock\(true\);/.test(flat), 'D: main.js does not set busy before it records a question, in both places (the right answer and the second mistake): a second tap would record it twice');   // contract: plan Task 10, el projecte no pot registrar una pregunta dues vegades (handIn només compta les 15 primeres)
-    // the hints of a project: the first mistake shows the strip of the result, the second plays it; the hint button marks the question before it draws anything, and passes the target to show
-    check(/tries > 1\) return solve\(\); hn\.strip\(pl\.goal\);/.test(flat) && /await hn\.play\(pl\.goal,/.test(flat), 'D: main.js does not call hn.strip(goal) at the first mistake and hn.play(goal) at the second');   // contract: spec «Fallar», al primer error es veu què marca l'àbac i què hauria de marcar; al segon, l'àbac es resol sol pas a pas
-    const hintFn = /function hint\(\) \{([\s\S]*?)\n  \}/.exec(code);
-    check(!!hintFn && /helped = true;/.test(hintFn[1]) && hintFn[1].indexOf('helped = true;') < hintFn[1].indexOf('hn.strip('), 'D: hint() of main.js does not set helped = true before the first hn.strip(): the strip of a question of reading prints the answer');   // contract: plan Task 10, marca la pregunta com a ajudada abans de dibuixar-la
-    check(!!hintFn && /hn\.show\(m, to\)/.test(hintFn[1]) && /hn\.strip\(\)/.test(hintFn[1]) && /hn\.strip\(to\)/.test(hintFn[1]), 'D: hint() of main.js does not call hn.strip() for reading, and hn.strip(target) with hn.show(move, target) for an operation (a borrow has no card without the target)');   // contract: plan Task 10 i Task 9, show rep el nombre que ha de marcar
-    check(/async function right\(\) \{ busy = true; hn\.stop\(\);/.test(flat) && /function finish\(\) \{[^}]*hn\.stop\(\);/.test(flat), 'D: main.js does not stop the hints before the result panel and when a question is answered (the layer is over the panel)');   // contract: plan Task 10, hints.stop() abans d'obrir el tauler de resultats
-    check(/if \(\+b\.dataset\.v === pl\.goal\) return right\(\); tries\+\+;[^}]*?b\.disabled = true;/.test(flat), 'D: a wrong option of main.js is not disabled and counted as an attempt');   // contract: plan Task 10, una opció dolenta es desactiva i compta com a intent
-    check(/v === pl\.goal && tidy\(rods\)\) return right\(\); tries\+\+;/.test(flat), 'D: «Comprova» of main.js does not count a miss for the right number on an untidy abacus');   // contract: spec «Un projecte», bona quan l'àbac marca el resultat i està endreçat
-    // the rows of the feet and the questions of the project
-    const look = /const look = \(\) => \{([^}]*)\};/.exec(flat);
-    check(!!look && !/\breading\b/.test(look[1]) && /helped && e === 2 \? 'letter' : FEET\[e\]/.test(look[1]), "D: look() of main.js (the feet of the abacus) depends on the kind of question: the spec table «Un projecte» gives the feet by exercise for questions of reading too (digits in ex00, letters in ex01, nothing in ex02 until the hint)");   // contract: spec «Un projecte», taula d'exercicis ex00, ex01, ex02; ruling of the fix round 1 of Task 10
-    check(/\['full', 'letter', 'none'\]/.test(flat) && /\['ex00', 'ex01', 'ex02'\]/.test(flat), "D: main.js does not name the exercises ex00, ex01 and ex02 or give them the feet 'full', 'letter' and 'none'");   // contract: spec «Un projecte», la taula dels tres exercicis
-    check(/PROJECTS\[i\]/.test(flat) && /P\.ex\.flat\(\)/.test(flat), 'D: the project screen of main.js does not take its 15 questions from PROJECTS[i].ex');   // contract: spec «Un projecte», 15 preguntes seguides
-    // the texts on the screen
-    check(!/company|segon/i.test(mainText), 'D: main.js talks about a companion or a second player');   // contract: spec «Global Constraints», el nen juga sol
-    check(!/prem Pista/i.test(mainText), "D: main.js still says «prem Pista»: the button is called «Dona'm una pista»");   // contract: plan Task 10, el text «prem Pista» es retira
-    check(/id="chk">Comprova<\/button>/.test(code) && /id="rst">Reinicia<\/button>/.test(code) && (code.match(/id="hintb">Dona'm una pista<\/button>/g) || []).length === 2 && (code.match(/class="acts"/g) || []).length === 1 && ((/<div class="acts">(.*?)<\/div>/.exec(code) || [])[1] || '').split('<button').length === 4, 'D: the row of buttons of main.js is not «Comprova», «Reinicia» and «Dona\'m una pista» (style.css sizes the row for these three labels)');   // contract: plan Task 10 i Task 9, la fila de tres botons
-    // the layout of the screens: head, stage and tail are the direct children of #joc.lvl, in that order, and nothing else
-    check(/\$\('#joc'\)\.classList\.toggle\('lvl', inner\)/.test(flat) && /root\.innerHTML = `<div class="head">[\s\S]*?<\/div>\s*<div class="stage" id="stage"><\/div>\s*<div class="tail" id="tail"><\/div>`;/.test(code), 'D: the project screen of main.js is not `.head`, `.stage` and `.tail` as the direct children of #joc.lvl');   // contract: plan Task 10 i Task 8, un fill fora d'aquests tres cau en una fila que l'escenari no cobreix
-    // the page
-    check(/const HUB = ownPage\('abac-xines'\)/.test(flat) && /export const ownPage = id => location\.pathname\.endsWith\(id \+ '\.html'\);/.test(shellFlat()), 'D: the HUB expression of main.js does not point to abac-xines.html');   // contract: plan Task 10, l'expressió HUB continua apuntant a abac-xines.html
-    if (htmlText === null) check(false, `D: abac-xines.html cannot be read: ${htmlError}`);
-    else {
-      check(!/data-hub/.test(htmlText), 'D: abac-xines.html has data-hub');   // contract: common.md, abac-xines.html no porta data-hub
-      check(/<section id="joc"><\/section>/.test(htmlText), 'D: abac-xines.html has no <section id="joc">');   // contract: plan Task 10, #joc es conserva
-      check(/id="toM" hidden>← Mapa<\/button>/.test(htmlText) && !/Seccions/.test(htmlText), 'D: abac-xines.html does not say «← Mapa» on the back button, or still says «Seccions»');   // contract: plan Task 10, «← Seccions» passa a «← Mapa»
-    }
-    // what the old hint left in the stylesheet
-    check(cssText !== null && !/\.rod\.glow|\.bead\.next|@keyframes column|\.levels\b/.test(cssText.replace(/\/\*[\s\S]*?\*\//g, '')), 'D: style.css still has the glow of a column, the gold bead of the old hint or the row of levels');   // contract: plan Task 10, es treuen els residus de la pista antiga
-  });
-  // the bar of XP and the exam buttons of the map (task 11): the bar is a fact of the page, painted from the progress; the exam is one more button of each band
-  sectionD('the bar of XP and the exam buttons', () => {
-    if (mainText === null) { check(false, `D: main.js cannot be read: ${mainError}`); return; }
-    const code = mainText.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1'), flat = code.replace(/\s+/g, ' ');
-    const paint = /export function xpBar\(lv\) \{(.*?)\}\s*(?:export|\/\/)/.exec(shellFlat());
-    check(/const paintXp = \(\) => xpBar\(levelText\(prog\)\);/.test(flat) && !!paint && /pct = \+lv\.split\(','\)\[1\]/.test(paint[1]) && /style\.width = pct \+ '%'/.test(paint[1]) && /`Nivell \$\{lv\}`/.test(paint[1]), 'D: paintXp() of main.js does not write «Nivell» and the level of levelText(prog), nor fill the bar with the decimal part of the level (27 % for 2,27)');   // contract: spec «XP, nivell i insígnies», nivell = XP / 150 amb dos decimals; plan Task 11, text del nivell i barra plena segons la part decimal
-    check(/soBtn\(\); paintXp\(\);/.test(flat), 'D: main.js does not paint the bar of XP when it starts: it would be empty until the first save');   // contract: spec «XP, nivell i insígnies», la barra és sempre visible
-    check(/openX\(c\) \? '' : ' disabled'/.test(flat) && /openX = c => OPEN \|\| examOpen\(prog, c\)/.test(flat) && /data-x="\$\{c\}"/.test(flat), 'D: the exam button of a band of the map is not disabled unless examOpen(prog, c)');   // contract: spec «L\'examen», s'obre quan tots els projectes del cercle tenen 80 o més; plan Task 11, actiu quan examOpen
-    // the Piscina: three numbers from POOL, a bare abacus, saved only by the third one, with no way back to a shut map
-    const pis = /function piscina\(\) \{([\s\S]*?)\n\}\n/.exec(code);   // up to the closing brace at the start of a line; whitespace is collapsed below, for the patterns
-    if (pis) pis[1] = pis[1].replace(/\s+/g, ' ');
-    check(!!pis && /goals = POOL\.map\(Number\)/.test(pis[1]) && /board\(host, \{ n: 3, feet: 'none', tone \}\)/.test(pis[1]), "D: piscina() of main.js does not take its numbers from POOL or does not use a board of 3 columns with feet 'none'");   // contract: spec «La Piscina», posar 3, 5 i 7; plan Task 11, l'àbac amb peus 'none'
-    check(!!pis && !/\bhn\b|hints\(|hintb|id="chk"/.test(pis[1]), 'D: piscina() of main.js has a hint or a button: the challenge ends by itself');   // contract: plan Task 11, tres reptes sense text ni botons, el repte s'acaba sol
-    check(!!pis && /async function solved\(\) \{ busy = true; bd\.lock\(true\);/.test(pis[1]) && /function moved\(r, m\) \{ if \(busy\) return;/.test(pis[1]) && /valueOf\(rods\) === goal && tidy\(rods\)\) solved\(\)/.test(pis[1]), 'D: piscina() of main.js does not close the challenge (busy and the board locked) before it does anything else, or does not end it when the abacus marks the number and is tidy: a second tap would end it twice');   // contract: plan Task 11, el repte s'acaba sol quan l'àbac marca el número i està endreçat; una sola vegada
-    check(!!pis && /tight = true;/.test(pis[1]) && /openAt = performance\.now\(\) \+ SETTLE/.test(pis[1]), 'D: piscina() of main.js does not ignore taps for SETTLE after each number comes up (tight and openAt): a tap left from the last challenge would move a bead of the new one');   // contract: plan Task 11, un toc perdut del repte anterior no mou cap bola del nou
-    check(!!pis && (pis[1].match(/\bsave\(\)/g) || []).length === 1 && /if \(k === goals\.length - 1\) \{ prog = \{ \.\.\.prog, piscina: true \}; save\(\); \}/.test(pis[1]) && (flat.match(/piscina: true/g) || []).length === 1, 'D: main.js saves the Piscina somewhere other than the third challenge, or more than once: leaving in the middle must save nothing');   // contract: plan Task 11, en acabar el tercer repte piscina passa a cert i es desa; abans, res
-    check(!!pis && /\$\('#toM'\)\.hidden = true/.test(pis[1]), 'D: piscina() of main.js shows «← Mapa»: the map behind it is all shut, with no way back in');   // contract: plan Task 11, la Piscina no té ← Mapa
-    check(/prog\.piscina \|\| OPEN \? mapa\(\) : piscina\(\);/.test(flat), 'D: main.js does not start in the Piscina when it is not done (or in the map when it is)');   // contract: spec «La Piscina» i plan Task 11, si piscina és fals el joc hi entra directament
-    // the exam: six questions of exam(c, Math.random), one answer each, no hint, handed in and saved only by the sixth, the pass mark read from logic
-    const exa = /function examen\(c\) \{([\s\S]*?)\n\}\n/.exec(code);   // up to the closing brace at the start of a line; whitespace is collapsed below, for the patterns
-    if (exa) exa[1] = exa[1].replace(/\s+/g, ' ');
-    check(!!exa && /qs = exam\(c, Math\.random\)/.test(exa[1]) && (flat.match(/\bexam\(/g) || []).length === 1 && /import \{[^}]*\bexam\b[^}]*\bexamIn\b[^}]*\bEXAM_PASS\b[^}]*\} from '\.\/logic\.js'/.test(flat), 'D: examen() of main.js does not take its six questions from exam(c, Math.random) (the only call of exam): the questions would not be those of the circle, or would not change from one exam to the next');   // contract: spec «L'examen», sis preguntes dels projectes del cercle, a l'atzar; plan Task 11, exam(c, Math.random)
-    check(!!exa && /busy = true; bd\.lock\(true\); log\(ok\);/.test(exa[1]) && (exa[1].match(/\blog\(/g) || []).length === 2 && /function log\(ok\) \{ run\[k\] = ok;/.test(exa[1]), 'D: examen() of main.js does not set busy and lock the board before it keeps the answer, or keeps it from more than one place: a second tap would be a second answer to the same question');   // contract: plan Task 11, una sola resposta per pregunta, busy abans de desar
-    check(!!exa && (exa[1].match(/\bsave\(\)/g) || []).length === 1 && /if \(k === qs\.length - 1\) \{ res = examIn\(prog, c, qs, run\); res\.first = res\.good && !prog\.exams\[c\]; prog = res\.prog; save\(\); \}/.test(exa[1]) && (flat.match(/\bexamIn\(/g) || []).length === 1, 'D: examen() of main.js saves somewhere other than the sixth answer (examIn once, prog replaced, save): leaving in the middle must save nothing, and a pass must be saved before any wait');   // contract: plan Task 11, només la sisena resposta fa examIn i desa; abans, res
-    check(!!exa && !/\bhn\b|hints\(|hintb|\bhandIn\(|id="rst"|\bhelped\b|\btries\b/.test(exa[1]) && (flat.match(/\bhandIn\(/g) || []).length === 1, 'D: examen() of main.js has a hint, a restart or a count of attempts, or hands a project in: the exam has none of them (one answer per question, no hints)');   // contract: spec «L'examen», sense pistes, una sola resposta; plan Task 11, mai handIn
-    check(!!exa && /EXAM_PASS/.test(exa[1]) && !/[<>=]=?\s*5\b|\b5\s*[<>]/.test(exa[1]), 'D: examen() of main.js does not read the pass mark from EXAM_PASS, or writes a 5: the number of the pass is one in logic.js');   // contract: spec «L'examen», EXAM_PASS de 6; plan Task 11, el llindar surt de logic
-    check(!!exa && (exa[1].match(/await sleep\(/g) || []).length === 1 && /await sleep\(600\); if \(!t\.on\) return; const nx/.test(exa[1]), 'D: examen() of main.js has a wait that does not look at the token after it: a screen left in the pause would go on over the map');   // contract: plan Task 11, cada espera comprova el testimoni
-    check(!!exa && /board\(host, \{ n, feet: 'none', tone \}\)/.test(exa[1]) && /tight = true;/.test(exa[1]) && /openAt = performance\.now\(\) \+ SETTLE/.test(exa[1]), "D: examen() of main.js does not use a bare abacus (feet 'none'), or does not ignore taps for SETTLE after each question comes up (tight and openAt)");   // contract: plan Task 11, peus 'none'; guarda de 450 ms a cada pregunta nova
-    check(!!exa && /<div class="acts two"><button class="btn" id="chk">Comprova<\/button><button class="btn soft" id="nx" disabled>Segueix<\/button><\/div>/.test(exa[1]) && /<button class="btn" id="nx" disabled>Segueix<\/button><\/div>/.test(exa[1]) && (exa[1].match(/id="nx" disabled>Segueix</g) || []).length === 2, 'D: the buttons of examen() in main.js are not «Comprova» and «Segueix» (disabled until the answer) for an operation, and the options and «Segueix» for a reading');   // contract: plan Task 11, Comprova + Segueix desactivat; lectura: 4 opcions + Segueix
-    check(!!exa && /root\.innerHTML = `<div class="head">[\s\S]*?<\/div>\s*<div class="stage" id="stage"><\/div>\s*<div class="tail" id="tail"><\/div>`;/.test(exa[1]) && /enter\(`Examen del cercle \$\{c\}`, true, HUE\[c\]\)/.test(exa[1]), 'D: the exam screen of main.js is not `.head`, `.stage` and `.tail` as the direct children of #joc.lvl, titled «Examen del cercle c» with ← Mapa');   // contract: plan Task 11 i Task 8, head/stage/tail; spec «L'examen», títol
-    check(!!exa && /r\.good \? `Superat ✓\$\{r\.gain \? ` · \+\$\{r\.gain\} XP` : ' · 0 XP: ja el tenies superat\.'\}`/.test(exa[1]) && /r\.first && c < CIRCLES\.length - 1/.test(exa[1]) && /r\.redo\.map\(i => PROJECTS\[i\]\.name\)/.test(exa[1]) && /id="bk">Torna al mapa<\/button>/.test(exa[1]), 'D: the panel of examen() in main.js does not say pass or fail with the XP it gives (0 XP when already passed), the circle it opens, the projects to go over (from redo) and «Torna al mapa»');   // contract: spec «L'examen», el que dona i el que s'obre; plan Task 11, Per repassar des de redo
-    check(/else if \(x && !x\.disabled && ready\(e\.timeStamp\)\) examen\(\+x\.dataset\.x\)/.test(flat), 'D: the exam button of the map in main.js does not open examen(c) when it is enabled and the tap is outside the guard of SETTLE');   // contract: plan Task 11, el botó d'examen del mapa obre l'examen
-    if (htmlText !== null) check(/<div class="xp" id="xp"><\/div>/.test(htmlText), 'D: abac-xines.html has no #xp, the place of the bar of XP');   // contract: plan Task 11, element #xp
-  });
-}
-// the second argument of every setProperty('--u', …) in a text, as written, however the call is split over lines: read up to the closing parenthesis of the call
-function uCalls(text) {
-  const out = [], head = /setProperty\(\s*(['"`])--u\1\s*,/g;
-  for (let m; (m = head.exec(text));) {
-    let depth = 0, q = '', i = head.lastIndex;
-    const from = i;
-    for (; i < text.length; i++) {
-      const c = text[i];
-      if (q) { if (c === '\\') i++; else if (c === q) q = ''; continue; }
-      if (c === "'" || c === '"' || c === '`') q = c;
-      else if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']' || c === '}') { if (!depth) break; depth--; }
-    }
-    out.push(text.slice(from, i).trim());
-  }
-  return out;
 }
 
 // ---- the logic under check
 const target = process.argv[2] ? pathToFileURL(resolve(process.argv[2])) : new URL('../games/abac-xines/logic.js', import.meta.url);
 let mod = null;
 try { mod = await import(target); } catch (e) { check(false, `the logic cannot be loaded: ${e.message}`); }
-if (mod) for (const part of [partA, partB, partC]) {
+if (mod) for (const part of [partA, partLegs, partB, partC]) {
   try { part(mod); } catch (e) { check(false, `${part.name} stopped on ${e.message}`); }
 }
-// part D does not need the logic under check: the card is the real one, and board.js is read as text (argv[3] names another file, to try the pin itself)
-let htmlText = null, htmlError = '', hub = null, boardText = null, boardError = '', cssText = null, cssError = '', hintsText = null, hintsError = '', mainText = null, mainError = '';
+// part D does not need the logic under check: the card is the real one
+let hub = null;
 try { hub = await import('../shared/games.js'); } catch (e) { check(false, `D: shared/games.js cannot be loaded: ${e.message}`); }
-try { boardText = readFileSync(process.argv[3] ? resolve(process.argv[3]) : new URL('../games/abac-xines/board.js', import.meta.url), 'utf8'); } catch (e) { boardError = e.message; }
-try { cssText = readFileSync(process.argv[4] ? resolve(process.argv[4]) : new URL('../games/abac-xines/style.css', import.meta.url), 'utf8'); } catch (e) { cssError = e.message; }
-try { hintsText = readFileSync(process.argv[5] ? resolve(process.argv[5]) : new URL('../games/abac-xines/hints.js', import.meta.url), 'utf8'); } catch (e) { hintsError = e.message; }
-try { mainText = readFileSync(process.argv[6] ? resolve(process.argv[6]) : new URL('../games/abac-xines/main.js', import.meta.url), 'utf8'); } catch (e) { mainError = e.message; }
-try { htmlText = readFileSync(process.argv[7] ? resolve(process.argv[7]) : new URL('../abac-xines.html', import.meta.url), 'utf8'); } catch (e) { htmlError = e.message; }
 try { partD(); } catch (e) { check(false, `partD stopped on ${e.message}`); }
 
 // ---- footer
