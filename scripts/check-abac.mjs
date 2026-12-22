@@ -228,6 +228,24 @@ function partLegs(m) {
   }
 }
 
+// The workshop: a shop of its own follows the steps of every round. No touch asks for what is not there, every question has its answer among the choices and it is what
+// the shop holds then, and what ends up written is the result.
+function partTaller(m) {
+  for (const { op, rounds, p } of m.TALLER) { check(m.PROJECTS[p], `the workshop «${op}» leads to no project`); for (const [a, b, solo] of rounds) {
+    const tag = `workshop ${a} ${op} ${b}`, want = op === '+' ? a + b : op === '-' ? a - b : a * b, cells = {}; let u = 0, t = 0, ready = 0;
+    if (op === '+') { u = a % 10 + b % 10; t = Math.floor(a / 10) + Math.floor(b / 10); } if (op === '-') { u = a % 10; t = Math.floor(a / 10); }
+    for (const st of m.round(op, a, b, !!solo)) {
+      if (st.do === 'lay') { u = a * (b % 10); t = a * Math.floor(b / 10); }
+      if (st.do === 'fill') { check(u >= 10, `${tag}: a box is filled with ${u}`); u -= 10; ready++; } if (st.do === 'carry') { check(ready === 1, `${tag}: no full box to carry`); ready--; t++; }
+      if (st.do === 'open') { check(t > 0, `${tag}: no box to open`); t--; u += 10; } if (st.do === 'give') { if (st.what === 'u') u -= st.n; else t -= st.n; check(u >= 0 && t >= 0 && st.n > 0, `${tag}: gives what it has not`); }
+      if (st.do === 'ask') { check(st.opts.includes(st.ok) && new Set(st.opts).size === st.opts.length && st.opts.length > 1 && st.no, `${tag}: «${st.q}» has a bad list ${st.opts}`); if (!solo && int(st.ok)) check(st.ok === u || st.ok === t, `${tag}: «${st.q}» says ${st.ok}, the shop has ${t} boxes and ${u} loose`); }
+      for (const [c, v] of st.write || []) cells[c] = v;
+    }
+    check(t * 10 + u === want && +`${cells.r1 ?? ''}${cells.r0}` === want, `${tag}: the shop ends with ${t * 10 + u} and the sum says ${cells.r1}${cells.r0}, expected ${want}`);
+  } }
+  check(isDeepStrictEqual(m.clean({ caixes: [1, 0, 7] }).caixes, [1, 0, 1]) && !('caixes' in m.clean({})), 'clean does not keep the lessons of the workshop');
+}
+
 // ---- B. the progress: what is stored, the mark, XP, badges and which circles are open
 // A random generator of its own, so that a run is the same every time
 function seeded(a) {
@@ -861,7 +879,7 @@ function partD() {
 const target = process.argv[2] ? pathToFileURL(resolve(process.argv[2])) : new URL('../games/abac-xines/logic.js', import.meta.url);
 let mod = null;
 try { mod = await import(target); } catch (e) { check(false, `the logic cannot be loaded: ${e.message}`); }
-if (mod) for (const part of [partA, partLegs, partB, partC]) {
+if (mod) for (const part of [partA, partLegs, partTaller, partB, partC]) {
   try { part(mod); } catch (e) { check(false, `${part.name} stopped on ${e.message}`); }
 }
 // part D does not need the logic under check: the card is the real one

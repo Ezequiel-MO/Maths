@@ -16,8 +16,8 @@ export function tap(rods, p, deck, j) { const out = rods.map(r => ({ ...r })); o
 export function plan(q) {
   const t = String(q).split(/([+\-x:])/), a = +t[0], stages = [];
   if (t.length === 1) return { start: 0, stages: [a], goal: a };
-  // the digits of v times k, from the highest place down, as running totals
-  const parts = (v, k) => [...String(v)].map((d, i, all) => d * 10 ** (all.length - 1 - i) * k).filter(Boolean).map((s => x => s += x)(0));
+  // the digits of v times k as running totals: from the highest place down, or from the units up (low), as a product is written at school
+  const parts = (v, k, low) => { const all = [...String(v)].map((d, i, all) => d * 10 ** (all.length - 1 - i) * k).filter(Boolean); return (low ? all.reverse() : all).map((s => x => s += x)(0)); };
   let acc = a;
   for (let i = 1; i < t.length; i += 2) {
     const op = t[i], b = +t[i + 1];
@@ -27,7 +27,7 @@ export function plan(q) {
     else {
       // two digits of the tables, on their own: add the bigger one as many times as the smaller says. Otherwise, one product per digit.
       const big = Math.max(acc, b), small = Math.min(acc, b);
-      stages.push(...(big < 10 && t.length === 3 ? Array.from({ length: small }, (_, k) => big * (k + 1)) : parts(big, small)));
+      stages.push(...(big < 10 && t.length === 3 ? Array.from({ length: small }, (_, k) => big * (k + 1)) : parts(big, small, true)));
       acc *= b;
     }
   }
@@ -35,7 +35,7 @@ export function plan(q) {
 }
 
 // What each stage of plan(q) asks for, in the same order: { sign, text, open }. open: the amount to put or to take is the one written in the question, so it can be
-// shown over the columns; when it is not (20 x 4, 84 : 4) the child has to find it first.
+// shown over the columns; when it is not (3 x 4 of 23 x 4, 84 : 4) the child has to find it first.
 export function legs(q) {
   const t = String(q).split(/([+\-x:])/), out = []; let acc = +t[0];
   if (t.length === 1) return [{ sign: 1, text: t[0], open: true }];
@@ -47,7 +47,7 @@ export function legs(q) {
     else {
       const big = Math.max(acc, b), small = Math.min(acc, b); acc *= b;
       if (big < 10 && t.length === 3) for (let k = 1; k <= small; k++) out.push({ sign: 1, text: `+ ${big}`, open: true, k, of: small });
-      else for (const d of digits(big)) out.push({ sign: 1, text: `${d} × ${small}`, open: false });
+      else for (const d of digits(big).reverse()) out.push({ sign: 1, text: `${d} × ${small}`, open: false });
     }
   }
   return out;
@@ -166,8 +166,69 @@ export { VALID, EXAM_PASS };
 // the three numbers of the Piscina, the first challenges
 export const POOL = ['3', '5', '7'];
 
+/* ---------- the workshop of the boxes ---------- */
+// Where carrying, borrowing and multiplying are understood before any abacus: loose apples (the units) and boxes of ten (the tens), next to the sum as it is
+// written at school. A round is [a, b] or [a, b, 'solo'] (the sum is written first and the apples prove it); of a product, a is how many groups there are.
+export const TALLER = [
+  { name: 'Sumar portant-ne', sub: 'Omple una caixa de 10', op: '+', p: 4, rounds: [[8, 5], [28, 14], [23, 14], [36, 47], [57, 38, 'solo']] },
+  { name: 'Restar portant-ne', sub: 'Obre una caixa de 10', op: '-', p: 5, rounds: [[12, 5], [43, 18], [47, 23], [60, 24], [52, 27, 'solo']] },
+  { name: 'Multiplicar', sub: 'Grups iguals de pomes', op: 'x', p: 6, rounds: [[3, 4], [2, 13], [3, 14], [4, 16], [3, 27, 'solo']] }
+];
+const caixes = n => !n ? 'cap caixa' : n === 1 ? '1 caixa' : `${n} caixes`, soltes = n => n === 1 ? '1 solta' : `${n} soltes`;
+// the choices of a question: the right one with two mistakes a child makes, from the lowest up, none repeated
+const pickOf = (ok, ...bad) => { const o = [ok]; for (const b of [...bad, ok + 1, ok + 2, ok - 1]) if (o.length < 3 && b >= 0 && !o.includes(b)) o.push(b); return o.sort((x, y) => x - y); };
+// The steps of a round, in order. do: 'ask' { q, opts, ok, no } where no says why a wrong choice is wrong (a text, or one for each choice), or a touch: 'lay' the groups,
+// 'fill' a box with ten loose apples, 'carry' it to the boxes, 'open' a box, 'give' n loose apples (what 'u') or n boxes ('t'). say is what the frog tells, then what it
+// adds once done, and write what is written in the sum: [[cell, text]], cells s (small, above), r (result), 0 the units and 1 the tens. auto: it happens by itself.
+export function round(op, a, b, solo = false) {
+  const out = [], ask = (q, opts, ok, no, write) => out.push({ do: 'ask', q, opts, ok, no, write }), U = n => n % 10, D = n => Math.floor(n / 10), first = (op === 'x' ? b : Math.max(a, b)) < 20 && !solo && (op !== 'x' || b < 10);
+  const auto = solo ? { auto: true } : {}, SI = ['Sí', 'No'];
+  const pack = (k, from = 0) => { for (let j = 1; j <= k; j++) out.push({ do: 'fill', say: j > 1 ? "Encara n'hi ha prou per a una altra caixa. Omple-la!" : first ? 'Una caixa vol <b>10 pomes</b>. Toca les pomes, una a una, i omple-la!' : 'Omple una caixa de 10: <b>toca les pomes</b>.', one: first, ...auto },
+    { do: 'carry', say: 'Caixa plena! <b>Toca-la</b> i porta-la amb les altres caixes.', then: j === k ? `Aquest <b>${j} petit</b> ${j > 1 ? `són les ${j} caixes` : 'és la caixa'} que t'emportes.` : '', write: solo ? null : [['s1', j]], ...auto }); };
+  if (op === '+') {
+    const u = U(a) + U(b), c = D(u), t = D(a) + D(b);
+    if (solo) {
+      ask(`Primer el compte. Unitats: ${U(a)} + ${U(b)} = ${u}. Què escrius a sota?`, pickOf(U(u), u, 1), U(u), { [u]: `${u} són ${caixes(c)} i ${soltes(U(u))}. A les unitats només hi van les soltes.`, 1: "L'1 és la caixa: no va a les unitats." }, [['r0', U(u)]]);
+      ask(`I les altres 10 pomes?`, ["En faig 1 caixa i la porto a les desenes", 'No cal apuntar-les'], "En faig 1 caixa i la porto a les desenes", 'Si no les apuntes, perds 10 pomes!', [['s1', c]]);
+      ask(`Desenes: ${D(a)} + ${D(b)}, i la que portes. Quantes?`, pickOf(t + c, t), t + c, "T'has deixat la caixa que portaves: mira l'1 petit.", [['r1', t + c]]); pack(c);
+    } else {
+      if (!first) ask(`Hi ha ${U(a)} i ${U(b)} pomes soltes. N'hi ha prou per omplir una caixa de 10?`, SI, c ? 'Sí' : 'No', `${U(a)} + ${U(b)} = ${u}. ${c ? 'Passa de 10: sí que se’n pot omplir una!' : 'No arriba a 10: es queden soltes.'}`);
+      pack(c); ask(c ? 'Quantes pomes han quedat <b>soltes</b>?' : 'Quantes pomes <b>soltes</b> hi ha en total?', pickOf(U(u), c ? u : Math.abs(U(a) - U(b))), U(u), 'Compta només les que no són dins de cap caixa.', [['r0', U(u)]]);
+      ask('I quantes <b>caixes</b> hi ha en total?', pickOf(t + c, t), t + c, c ? 'Compta-les totes, també la que has omplert tu.' : 'Torna-les a comptar.', [['r1', t + c]]);
+    }
+    return out;
+  }
+  if (op === '-') {
+    const need = U(b) > U(a), u = U(a) + (need ? 10 : 0), t = D(a) - (need ? 1 : 0), small = [['s1', t], ['s0', u]], end = t - D(b);
+    const open = { do: 'open', say: 'Et falten pomes soltes. <b>Toca una caixa</b> per obrir-la!', then: `Ara tens ${caixes(t)} i <b>${soltes(u)}</b>. Són les mateixes pomes: ${a}.`, write: solo ? null : small, ...auto };
+    const gives = () => { out.push({ do: 'give', what: 'u', n: U(b), say: `Dona-li <b>${soltes(U(b))}</b>: toca les pomes.`, ...auto }); }, box = () => { if (D(b)) out.push({ do: 'give', what: 't', n: D(b), say: `Ara dona-li <b>${caixes(D(b))}</b>.`, ...auto }); };
+    if (solo) {
+      ask(`Primer el compte. Unitats: ${U(a)} − ${U(b)}. Què fas?`, [`Obro una caixa: ${u} − ${U(b)}`, `Ho giro: ${U(b)} − ${U(a)}`], `Obro una caixa: ${u} − ${U(b)}`, `Tens ${U(a)} soltes i te'n demanen ${U(b)}. Girar-ho no et dona més pomes!`, small);
+      ask(`${u} − ${U(b)}: quantes en queden?`, pickOf(u - U(b), U(b) - U(a)), u - U(b), `Tenies ${u} soltes i en treus ${U(b)}.`, [['r0', u - U(b)]]);
+      ask(`Desenes: tenies ${D(a)} caixes i n'has obert una. Si en treus ${D(b)}, quantes en queden?`, pickOf(end, D(a) - D(b)), end, `Mira el ${t} petit: ja no en tens ${D(a)}.`, [['r1', end]]); out.push(open); gives(); box();
+    } else {
+      ask(`La granota en vol <b>${b}</b>${D(b) ? `: ${caixes(D(b))} i ${soltes(U(b))}` : ''}. Tu tens ${soltes(U(a))}. En tens prou, de soltes?`, SI, need ? 'No' : 'Sí', need ? `Et demanen ${soltes(U(b))} i només en tens ${U(a)}.` : `Et demanen ${soltes(U(b))} i en tens ${U(a)}: sí que n'hi ha prou.`);
+      if (need) out.push(open); gives(); ask('Quantes pomes <b>soltes</b> et queden?', pickOf(u - U(b), U(b) - U(a)), u - U(b), 'Compta les que encara són al teu costat.', [['r0', u - U(b)]]);
+      box(); ask('I quantes <b>caixes</b> et queden?', pickOf(end, D(a) - D(b)), end, 'Compta les caixes que encara tens.', [['r1', end || '']]);
+    }
+    return out;
+  }
+  const n = U(b) * a, c = D(n), t = D(b) * a;
+  out.push({ do: 'lay', say: `<b>${a} × ${b}</b> vol dir <b>${a} grups de ${b}</b>. Toca cada safata per omplir-la.`, then: `${Array(a).fill(b).join(' + ')} és el mateix que ${a} × ${b}.` });
+  const count = write => ask(`Comencem per les soltes: ${a} grups de ${U(b)}. Quantes en són?`, pickOf(n, a + U(b), n - U(b)), n, { [a + U(b)]: `Això és ${a} + ${U(b)}. Però són ${a} grups: ${Array(a).fill(U(b)).join(' + ')}.` , '*': `Suma-les: ${Array(a).fill(U(b)).join(' + ')}.` }, write);
+  if (solo) {
+    ask(`Ara el compte. Unitats: ${a} × ${U(b)} = ${n}. Què escrius a sota?`, pickOf(U(n), n, c), U(n), { [n]: `${n} són ${caixes(c)} i ${soltes(U(n))}. A sota només hi van les soltes.`, '*': 'A les unitats hi van les pomes soltes.' }, [['r0', U(n)]]);
+    ask(`${n} pomes: quantes caixes t'emportes?`, pickOf(c, 1, U(b)), c, `Cada caixa vol 10 pomes. Amb ${n}, quantes n'omples?`, [['s1', c]]);
+    ask(`Desenes: ${a} × ${D(b)}, i les ${c} que portes. Quantes?`, pickOf(t + c, t), t + c, `${a} × ${D(b)} = ${t}. Afegeix-hi les que portes: mira el ${c} petit.`, [['r1', t + c]]); pack(c);
+  } else {
+    count(c ? null : [['r0', n]]); pack(c); if (c) ask('Quantes pomes han quedat <b>soltes</b>?', pickOf(U(n), n), U(n), 'Compta només les que no són dins de cap caixa.', [['r0', U(n)]]);
+    ask(D(b) ? `I les caixes? ${a} grups ${D(b) === 1 ? "d'1" : `de ${D(b)}`}${c ? `, i ${c} que portaves` : ''}.` : 'I quantes <b>caixes</b> hi ha?', pickOf(t + c, D(b) ? t : 0), t + c, c && D(b) ? 'No et deixis les que has omplert tu.' : 'Torna-les a comptar.', [['r1', t + c]]);
+  }
+  return out;
+}
+
 /* ---------- progress ---------- */
-// What is saved is facts only: { so, secs[6], piscina, notes[9], exams[3], fulls }. XP, level and badges are worked out from it, never stored, so they cannot drift apart.
+// What is saved is facts only: { so, secs[6], piscina, notes[9], exams[3], fulls } and, once a lesson of the workshop is done, caixes[3]. XP, level and badges are worked out from it, never stored, so they cannot drift apart.
 // secs is the progress of the old game (levels done in each of its six sections): kept, never written by the new game, and read once to give the projects their marks.
 // the old section of each project: ten levels done in it give the project a validated 80
 export const OLD = [0, 0, 1, 1, 2, 3, 4, 5, 5];
@@ -187,7 +248,9 @@ export function clean(d) {
     // the translation of the old game: a section of ten levels done gives its projects 80, unless they already hold more
     notes: slots(o.notes, 9).map((n, i) => Math.max(within(n, 100), secs[OLD[i]] === 10 ? VALID : 0)),
     exams: slots(o.exams, 3).map(e => e === true),
-    fulls: Math.max(0, whole(o.fulls))
+    fulls: Math.max(0, whole(o.fulls)),
+    // the lessons of the workshop done, one mark each; a save from before the workshop does not have it, and it is not added to it
+    ...(slots(o.caixes, 3).some(x => within(x, 1)) && { caixes: slots(o.caixes, 3).map(x => within(x, 1)) })
   };
 }
 // in the order of the spec; fulls here is the raw count, not the one that XP caps
