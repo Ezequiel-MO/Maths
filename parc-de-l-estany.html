@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#17124A">
+<meta name="theme-color" content="#2C7FE0">
 <title>El parc de l'estany</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,12 +11,12 @@
 <link rel="stylesheet" href="./games/parc-de-l-estany/style.css">
 </head>
 <body>
+<h1 hidden>El parc de l'estany</h1>
 <canvas id="world" aria-hidden="true"></canvas>
-<main id="app">
-  <div class="top"><span><a class="link" id="toG" href="index.html">← Tots els jocs</a><button class="link" id="toM" hidden>← Plànol</button></span><div class="xp" id="xp"></div><button class="link" id="so"></button></div>
-  <header id="head"><p class="kicker" id="kick"></p><h1>El parc de l'estany</h1></header>
-  <section id="game"></section>
-</main>
+<header class="bar"><button id="back"></button><span class="gap"></span><span class="pill" id="coins"></span><span class="pill stars" id="stars" role="img"></span><button class="ib" id="hour" aria-label="Canvia l'hora del dia"></button><button class="ib" id="so"></button></header>
+<nav id="pins" aria-label="Atraccions"></nav>
+<main id="ui"></main>
+<div id="iris"></div>
 <script type="module" src="./games/parc-de-l-estany/main.js"></script>
 </body>
 </html>
