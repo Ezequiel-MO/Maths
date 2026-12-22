@@ -2,19 +2,21 @@
 <html lang="ca">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1030">
 <title>El laboratori de l'estany</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Lexend:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="./games/laboratori-de-l-estany/style.css">
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas>
-<main id="app">
-  <div class="top"><span><a class="link" id="toG" href="index.html">← Tots els jocs</a><button class="link" id="toM" hidden>← Mapa</button></span><div class="xp" id="xp"></div><button class="link" id="so"></button></div>
-  <header><p class="kicker" id="kick"></p><h1>El laboratori de l'estany</h1></header>
-  <section id="game"></section>
-</main>
-<canvas id="fx" aria-hidden="true"></canvas>
+<h1 hidden>El laboratori de l'estany</h1>
+<canvas id="world" aria-hidden="true"></canvas>
+<header class="bar"><button id="back"></button><span class="gap"></span><span class="pill fuel" id="fuel" role="img"></span><span class="pill stars" id="stars" role="img"></span><button class="ib" id="book" aria-label="Llibreta de descobertes"></button><button class="ib" id="so"></button></header>
+<nav id="pins" aria-label="Taules del laboratori"></nav>
+<main id="ui"></main>
+<div id="iris"></div>
 <script type="module" src="./games/laboratori-de-l-estany/main.js"></script>
 </body>
 </html>

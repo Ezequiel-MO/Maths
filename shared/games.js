@@ -4,7 +4,7 @@
 // scripts/check.mjs stops the build when a total no longer matches the game's own data.
 import { clean } from '../games/abac-xines/logic.js';
 import { clean as concert, noteOf, VALID } from '../games/concert-de-l-estany/logic.js';
-import { clean as lab, noteOf as labNote, VALID as LAB_VALID } from '../games/laboratori-de-l-estany/logic.js';
+import { clean as lab, done as labDone, TOTAL as LAB_TOTAL } from '../games/laboratori-de-l-estany/logic.js';
 import { clean as times, noteOf as timesNote, VALID as TIMES_VALID } from '../games/coet-multiplicador/logic.js';
 import { clean as pads, noteOf as padNote, VALID as PAD_VALID } from '../games/nenufars-a-trossos/logic.js';
 import { clean as frog, noteOf as frogNote, VALID as FROG_VALID } from '../games/salts-de-granota/logic.js';
@@ -34,7 +34,7 @@ const daily = (s, total) => { const p = routine(s), n = knownOf(p); return [n ? 
 // the programming rocket keeps the stars of its levels; a save from before its cursus kept the levels done in five sections, and clean turns them into project marks
 const programs = (s, total) => { const p = code(s), n = Array.from({ length: total }, (_, i) => codeNote(p, i)).filter(x => x >= CODE_VALID).length; return n ? `${n} de ${total} projectes` : ''; };
 // the laboratory works as the concert: the mark of a project comes out of the stars of its levels
-const potions = (s, total) => { const p = lab(s), n = Array.from({ length: total }, (_, i) => labNote(p, i)).filter(x => x >= LAB_VALID).length; return n ? `${n} de ${total} projectes` : ''; };
+const potions = s => { const p = lab(s), n = labDone(p); return n ? `${n} de ${LAB_TOTAL} experiments${p.vols ? ` · ${p.vols === 3 ? 'ha arribat a la Lluna' : p.vols === 2 ? 'ha volat a l\'espai' : 'ha volat sobre els núvols'}` : ''}` : ''; };
 // the fractions game works the same way; a save from before its cursus kept the stars of eight sections, and clean turns them into project marks
 const slices = (s, total) => { const p = pads(s), n = Array.from({ length: total }, (_, i) => padNote(p, i)).filter(x => x >= PAD_VALID).length; return n ? `${n} de ${total} projectes` : ''; };
 // the multiplying rocket works the same way; a save from before its cursus kept the stars of six sections, and clean turns them into project marks
@@ -117,7 +117,7 @@ export const GAMES = [
     what: 'Llegeix partitures, talla tubs amb fraccions, toca la bateria, descobreix les proporcions dels acords, aprèn les notes i les cançons de la guitarra i toca Hakuna Matata a la teva bateria.', total: 21, record: (s, total) => tunes(s, total),
     icon: `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M4 60H44" stroke="#2A4B5C" stroke-width="4" stroke-linecap="round"/><rect x="6" y="6" width="8" height="52" rx="3" fill="#FF6B5E"/><rect x="16" y="19" width="8" height="39" rx="3" fill="#F7C64E"/><rect x="26" y="23" width="8" height="35" rx="3" fill="#7CF5B0"/><rect x="36" y="32" width="8" height="26" rx="3" fill="#6FE3FF"/><g fill="none" stroke="#EAF8F4" stroke-width="3" stroke-linecap="round"><path d="M55 30V8q1 7 7 9"/></g><ellipse cx="50" cy="31" rx="6" ry="4.300" transform="rotate(-20 50 31)" fill="#EAF8F4"/></svg>` },
   { id: 'laboratori-de-l-estany', href: 'laboratori-de-l-estany.html', store: 'laboratori-de-l-estany', tag: 'Cuina i química', title: "El laboratori de l'estany",
-    what: 'Gerres i balances per començar, litres i grams de la nevera, receptes per a més o menys persones, percentatges i, al final, àtoms i molècules.', total: 9, record: (s, total) => potions(s, total),
+    what: 'Volcans, escuma i flames de colors: 42 experiments amb litres, grams, receptes, percentatges, àtoms i molècules per omplir el coet i volar a la Lluna.', total: 7, record: s => potions(s),
     icon: `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M26 6h12v18l16 28q3 8-6 8H16q-9 0-6-8l16-28Z" fill="#0A2A3A" stroke="#EAF8F4" stroke-width="2.5" stroke-linejoin="round"/><path d="M19.500 38h25l8 14q2 5-4 5H15.500q-6 0-4-5Z" fill="#7CF5B0"/><path d="M22 6h20" stroke="#EAF8F4" stroke-width="4" stroke-linecap="round"/><circle cx="27" cy="48" r="3" fill="#EAF8F4" opacity="0.8"/><circle cx="37" cy="44" r="2" fill="#EAF8F4" opacity="0.8"/><circle cx="33" cy="30" r="2.500" fill="#7CF5B0"/><circle cx="50" cy="14" r="5" fill="#FF6B5E"/><circle cx="57" cy="20" r="3.500" fill="#F3FBF8"/><circle cx="44" cy="19" r="3.500" fill="#F3FBF8"/></svg>` },
   { id: 'volta-al-mon', href: 'volta-al-mon.html', store: 'volta-al-mon', tag: 'Geometria', title: "La volta al món de l'estany",
     what: 'Banderes, geoplà, miralls, mapes i cubs: la geometria dels cinc continents, amb medalles olímpiques.', total: 10, record: (s, total) => stamps(s, total),

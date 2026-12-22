@@ -29,7 +29,7 @@ const html = page => page.evaluate(() => document.body.innerHTML.replace(/id="to
 
 // the screens with a picture that moves: [project, level] of a level that shows it (the solid that turns, the flask, the frog that jumps)
 // and the buttons to tap there first (atoms into the flask)
-const FIGURE = { 'volta-al-mon': [8, 0, []], 'laboratori-de-l-estany': [1, 0, ['.atomb', '.atomb']], 'salts-de-granota': [5, 0, []] };
+const FIGURE = { 'volta-al-mon': [8, 0, []], 'salts-de-granota': [5, 0, []] };
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true });
 let fails = 0;
