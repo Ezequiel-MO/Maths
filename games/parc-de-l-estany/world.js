@@ -21,7 +21,7 @@ function build(canvas) {
   const L = island(E, (g, ...a) => K.lamps(g, ...a)), lampsFixed = scene.children.filter(o => o.isGroup && o.children.some(c => c.isSprite)), front = scene.children.filter(o => Math.abs(o.position.z - GATE[1]) < 0.01), A = rides(E, K);
   const MAP = () => { const tall = E.size.w < E.size.h; return { t: [tall ? 0 : 0.4, 1.4, tall ? 0.6 : 0.2], az: 0, el: tall ? 42 : 34, w: tall ? 15.8 : 20.5, h: tall ? 13 : 11.2 }; };
   // what stands in the way of an attraction seen from the front is taken away while it is on
-  const BLOCK = { 0: [3, 4, 6, 8], 2: [1], 5: [0, 1, 7], 7: [1], 8: [3, 7] };
+  const BLOCK = { 0: [3, 4, 6, 8], 2: [1], 5: [0, 1, 3, 7], 7: [1, 3], 8: [3, 7] };
 
   // trees, flags, flowers, lamps... stand by the dozen: what the park holds is an empty group for each one, and all those of a kind are drawn at once
   const bulk = new Map();
