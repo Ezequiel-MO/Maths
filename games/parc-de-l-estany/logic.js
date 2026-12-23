@@ -18,7 +18,7 @@
 //   cubes   cubes put on the 3 × 3 floor of the castle until the towers are those of ans, or what need says
 //   sectors the eight sectors of the roulette painted, then ✓: goal says what must be true (meets)
 //   jets    the jets of the fountain raised to ans
-//   spin    a colour chosen and the roulette spun: it can not go wrong
+//   parts   the slices of colour c of the roulette touched one by one, while their fraction grows (ans of them)
 // free, or show: nothing can be wrong in it. Everything a round needs to be drawn goes in it too (ys, cavs, kids, h, votes...).
 
 /* ---------- numbers, words and chance (only through rnd) ---------- */
@@ -230,7 +230,22 @@ export function castleOk(R, c) { return R.need ? sum(c) === R.need.n && topView(
 
 /* ---------- 7 · La ruleta: chance ---------- */
 const wheelOf = (parts, rnd) => shuffle(Object.entries(parts).flatMap(([c, n]) => Array(n).fill(c)), rnd);
-const bet = (rnd, k) => { const [a, b, c] = mix(CNAMES, rnd), secs = wheelOf([{ [a]: 4, [b]: 4 }, { [a]: 6, [b]: 2 }, { [a]: 5, [b]: 2, [c]: 1 }][k], rnd); return { t: 'spin', free: true, secs, opts: k === 2 ? [a, b, c] : [a, b], say: 'Tria un color i fes girar la ruleta!', hint: 'Quin color té més trossos?', yes: '' }; };
+const eighths = n => `${n} ${n === 1 ? 'tros' : 'trossos'} de 8`, B = c => `<b>${c}</b>`;
+// the questions of the roulette, one harder than the other: it only spins when the fraction is right. show: the colours it counts, slice by
+// slice, after a slip and before it spins; with color, those of the colour chosen
+const ask = (say, ans, os, hint, yes, o) => Pick(say, ans, os, hint, yes, { roll: true, ...o });
+const deal = (counts, rnd) => { const n = one(counts, rnd), cs = mix(CNAMES, rnd).slice(0, n.length); return { n, cs, secs: wheelOf(Object.fromEntries(cs.map((c, i) => [c, n[i]])), rnd) }; };
+const partOf = say => rnd => { const { n: [n], cs: [a], secs } = deal([[3, 5], [2, 6], [5, 2, 1], [3, 4, 1], [1, 5, 2], [2, 3, 3]], rnd); return ask(say(B(a)), fr(n, 8), opts(fr(n, 8), [fr(n, 8 - n), fr(8 - n, 8), fr(n + 1, 8)], rnd, 3), `A baix, tots els trossos: 8. A dalt, els de color ${a}: compta'ls!`, `${eighths(n)}: ${fr(n, 8)}.`, { secs, show: [a] }); };
+const whoHas = rnd => { const { n: [n], cs, secs } = deal([[3, 4, 1], [2, 5, 1], [1, 2, 5], [4, 1, 3], [5, 1, 2]], rnd); return ask(`Quin color ocupa ${fr(n, 8)} de la ruleta?`, cs[0], mix(cs, rnd), `Busca el color que té ${eighths(n)}.`, `${cap(cs[0])}: ${eighths(n)}.`, { secs, color: true }); };
+const likely = rnd => { const { n, cs, secs } = deal([[4, 3, 1], [3, 2, 2, 1], [5, 2, 1], [4, 2, 2]], rnd); return ask('Quin color té <b>més probabilitat</b> de sortir?', cs[0], mix(cs, rnd), 'El que ocupa la part més gran de la ruleta.', `El color ${cs[0]} té ${fr(n[0], 8)}: és la part més gran.`, { secs, color: true }); };
+const restOf = rnd => { const { n: [n], cs: [a, ...more], secs } = deal([[3, 4, 1], [2, 5, 1], [1, 4, 3], [5, 2, 1], [2, 3, 3]], rnd); return ask(`Quina part de la ruleta <b>no</b> és de color ${B(a)}?`, fr(8 - n, 8), opts(fr(8 - n, 8), [fr(n, 8), fr(n, 8 - n), fr(7 - n, 8)], rnd, 3), `Compta tots els trossos que no són de color ${a}.`, `Tota la ruleta és ${fr(8, 8)}. Si en treus ${fr(n, 8)}, queden ${fr(8 - n, 8)}.`, { secs, show: more }); };
+const both = rnd => { const { n: [x, y], cs: [a, b], secs } = deal([[3, 2, 3], [1, 4, 3], [2, 1, 5], [1, 5, 2], [4, 2, 2]], rnd), n = x + y; return ask(`Guanyes si surt ${B(a)} o ${B(b)}. Quina part de la ruleta et fa guanyar?`, fr(n, 8), opts(fr(n, 8), [fr(n, 16), fr(x, 8), fr(y, 8)], rnd, 3), 'Compta junts els trossos dels dos colors. La ruleta continua tenint 8 trossos.', `${fr(x, 8)} + ${fr(y, 8)} = ${fr(n, 8)}.`, { secs, show: [a, b] }); };
+const same = rnd => { const n = one([2, 4, 6], rnd), [a, b] = mix(CNAMES, rnd), r = at(4, rnd) * 2, F = { 2: fr(1, 4), 4: fr(1, 2), 6: fr(3, 4) }, secs = Array.from({ length: 8 }, (_, i) => (i + r) % 8 < n ? a : b); return ask(`El color ${B(a)} ocupa ${fr(n, 8)} de la ruleta. Quina fracció és <b>igual</b>?`, F[n], mix(Object.values(F), rnd), 'La meitat de la ruleta són 4 trossos. Un quart són 2 trossos.', `${fr(n, 8)} i ${F[n]} són la mateixa part.`, { secs, show: [a] }); };
+const ASKS = [partOf(c => `Quina part de la ruleta és de color ${c}?`), whoHas, partOf(c => `Quina <b>probabilitat</b> hi ha que surti ${c}?`), likely, restOf, both, same];
+// the question number i of the roulette (from 0): one of each kind, and then any of them
+export const wheelAsk = (rnd, i) => (ASKS[i] || one(ASKS, rnd))(rnd);
+const touchPart = rnd => { const { n: [n], cs: [a], secs } = deal([[3, 5], [3, 4, 1], [4, 2, 2]], rnd); return { t: 'parts', free: true, secs, c: a, ans: n, say: `Toca tots els trossos de color ${B(a)} i mira com creix la fracció.`, hint: `Toca els trossos de color ${a} de la ruleta.`, yes: `${eighths(n)}: ${fr(n, 8)} de la ruleta.` }; };
+const firstSpin = rnd => [touchPart(rnd), wheelAsk(rnd, 0), wheelAsk(rnd, 1)];
 // what a painted roulette must be: goal { c, is: 'segur' | 'impossible' }, { more, less } or { same: [a, b] }
 export function meets(goal, secs) {
   const n = c => secs.filter(x => x === c).length;
@@ -242,7 +257,7 @@ const paintR = (rnd, k) => {
   const g = [[{ c: a, is: 'segur' }, `Pinta-la perquè sigui <b>segur</b> que surti ${A}.`, `Ha de sortir ${a} sempre, caigui on caigui.`], [{ c: a, is: 'impossible' }, `Pinta-la perquè sigui <b>impossible</b> que surti ${A}.`, `No hi pot haver cap tros ${a}.`], [{ more: a, less: b }, `Pinta-la perquè ${A} surti <b>més fàcilment</b> que ${B}. Fes-hi tots dos!`, `Fes més trossos de color ${a} que de color ${b}.`]][k];
   return { t: 'sectors', secs: Array(8).fill(null), pal: [a, b, c], goal: g[0], say: g[1], hint: g[2], yes: 'Ruleta a punt!' };
 };
-const easier = (rnd, k) => { const [a, b, c] = mix(CNAMES, rnd), p = [{ [a]: 5, [b]: 3 }, { [a]: 4, [b]: 3, [c]: 1 }, { [a]: 3, [b]: 1, [c]: 4 }][k], es = Object.entries(p).sort((x, y) => x[1] - y[1]), low = k === 2, ans = low ? es[0][0] : es.at(-1)[0]; return Pick(`Quin color és <b>més ${low ? 'difícil' : 'fàcil'}</b> que surti?`, ans, shuffle(Object.keys(p), rnd), 'Compta quants trossos té cada color.', `${cap(ans)}: ${p[ans]} ${p[ans] === 1 ? 'tros' : 'trossos'} de 8.`, { secs: wheelOf(p, rnd), color: true, roll: true }); };
+const easier = (rnd, k) => { const [a, b, c] = mix(CNAMES, rnd), p = [{ [a]: 5, [b]: 3 }, { [a]: 4, [b]: 3, [c]: 1 }, { [a]: 3, [b]: 1, [c]: 4 }][k], es = Object.entries(p).sort((x, y) => x[1] - y[1]), low = k === 2, ans = low ? es[0][0] : es.at(-1)[0]; return Pick(`Quin color és <b>més ${low ? 'difícil' : 'fàcil'}</b> que surti?`, ans, shuffle(Object.keys(p), rnd), 'Compta quants trossos té cada color.', `${cap(ans)}: ${eighths(p[ans])}, ${fr(p[ans], 8)}.`, { secs: wheelOf(p, rnd), color: true, roll: true }); };
 const fair = (rnd, k) => { const [a, b, c] = mix(CNAMES, rnd); if (k !== 1) return { t: 'sectors', secs: Array(8).fill(null), pal: [a, b, c], goal: { same: [a, b] }, say: `Fes-la justa: ${`<b>${a}</b>`} i ${`<b>${b}</b>`} han de ser <b>igual de fàcils</b>.`, hint: `Tants trossos de color ${a} com de color ${b}.`, yes: 'Una ruleta ben justa!' }; const s = at(2, rnd), p = s ? { [a]: 4, [b]: 4 } : { [a]: 5, [b]: 3 }; return Pick(`Guanyes amb ${`<b>${a}</b>`} i perds amb ${`<b>${b}</b>`}. És un joc <b>just</b>?`, s ? 'Sí' : 'No', ['Sí', 'No'], 'És just quan guanyar i perdre són igual de fàcils.', s ? '4 i 4: és just!' : `5 i 3: guanyar és més fàcil. No és just!`, { secs: wheelOf(p, rnd) }); };
 const sure = (rnd, k) => { const [a, b, c] = mix(CNAMES, rnd), kind = mix(['Segur', 'Possible', 'Impossible'], rnd)[k], p = kind === 'Segur' ? { [a]: 8 } : kind === 'Possible' ? { [a]: int(rnd, 1, 4), [b]: 0 } : { [b]: 5, [c]: 3 }; if (kind === 'Possible') p[b] = 8 - p[a]; return Pick(`Que surti ${`<b>${a}</b>`} és...`, kind, ['Segur', 'Possible', 'Impossible'], 'Mira si hi ha algun tros d\'aquest color, i si ho són tots.', `És ${kind.toLowerCase()}!`, { secs: wheelOf(p, rnd) }); };
 const chances = (rnd, k) => {
@@ -285,7 +300,7 @@ export const PROJECTS = [
   { id: 'piz', name: 'La pizzeria', ride: null, missions: [M('Trossos de pizza', x3(eat)), M('Meitats i quarts', x3(olives)), M('Pizza amb fracció', x3(makeFr)), M('Quina part és?', x3(nameFr)), M('Gelats per a tots', x3(groupFr)), M('Tres quarts', x3(manyFr))] },
   { id: 'tor', name: 'La caiguda lliure', ride: 'Puja-hi!', missions: [M('Qui hi pot pujar?', x3(canGo)), M('El mesurador', x3(measure)), M('Quant li falta?', x3(lacks)), M('Metres i centímetres', x3(toCm)), M('La coma dels metres', x3(signs)), M('Fins a 1 quilòmetre', x3(tall))] },
   { id: 'cub', name: 'El castell de cubs', ride: null, missions: [M('Posa els cubs', x3(ghosts)), M('El plànol', x3(plan)), M('Quants cubs?', x3(countCubes)), M('Les formes', x3(solids)), M('La foto del dron', x3(views)), M('A la teva manera', x3(openCastle))] },
-  { id: 'rul', name: 'La ruleta', ride: 'Fes-la girar', missions: [M('Gira i guanya', x3(bet)), M('Segur o impossible', x3(paintR)), M('Quin és més fàcil?', x3(easier)), M('Segur, possible...', x3(sure)), M('És just?', x3(fair)), M('Quina part té?', x3(chances))] },
+  { id: 'rul', name: 'La ruleta', ride: 'Fes-la girar', missions: [M('Gira i guanya', firstSpin), M('Segur o impossible', x3(paintR)), M('Quin és més fàcil?', x3(easier)), M('Segur, possible...', x3(sure)), M('És just?', x3(fair)), M('Quina part té?', x3(chances))] },
   { id: 'fon', name: 'La font musical', ride: 'Engega-la', missions: [M('Globus i rajos', x3(countJets)), M('Llegeix el gràfic', x3(readJet(1))), M('Quants més?', x3(compare(2))), M('La taula', x3(crossing)), M('De 10 en 10', x3(compare(10))), M('Les cues', x3(queue))] }
 ];
 export const PER = 6, TOTAL = PROJECTS.length * PER;
