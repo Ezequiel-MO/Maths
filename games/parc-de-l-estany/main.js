@@ -2,7 +2,7 @@ import { $, sleep, pick, OBERT } from '../../shared/util.js';
 import { load, save as store } from '../../shared/progress.js';
 import { ownPage, tokens } from '../../shared/shell.js';
 import { V } from '../../shared/diorama.js';
-import { PROJECTS, PER, POSTS, COLORS, FEM, JETS, HORSES, SHOP, DECO_MAX, TURNS, clean, cap, fmt, next, isOpen, isDone, offer, built, builtN, stepsOf, starsOf, toStar, done, missionIn, coinsFor, castleOk, meets, topView } from './logic.js';
+import { PROJECTS, PER, POSTS, COLORS, FEM, JETS, HORSES, SHOP, DECO_MAX, TURNS, clean, cap, fmt, next, isOpen, isDone, offer, built, builtN, stepsOf, starsOf, toStar, done, missionIn, coinsFor, castleOk, meets, topView, wheelAsk, fr } from './logic.js';
 import { park, EXTRA } from './world.js';
 import { sound } from './sound.js';
 
@@ -81,7 +81,7 @@ function card(a) {
 /* ---------- to get on an attraction ---------- */
 async function ride(a, then) {
   const t = fresh(), A = W.A[a]; pinsOn(false); bar('Baixa', then);
-  if (a === 7) return roulette(t, then); if (a === 8) return waters(t, then);
+  if (a === 7) return roulette(t); if (a === 8) return waters(t, then);
   let up = false, lx = 0, ly = 0, got = 0, clack = 0, shout = false;
   await iris(() => { if (!t.on) return; W.state(seen()); W.A[2].names(a === 2); document.body.classList.add('riding'); const arms = a === 0 || a === 5;
     dock(`${arms ? `<button class="arms" id="arms">${svg('<path d="M10 29V17L5 8M22 29V17L27 8M10 17H22" /><circle cx="16" cy="10" r="4.500" class="f"/>')}<span>Braços amunt!</span></button>` : `<p class="mini big">Mou el dit per mirar al voltant</p>`}${a === 0 ? `<p class="mini">Aixeca els braços i agafa les monedes! ${COIN} <b id="got">0</b></p>` : ''}`, 'ridedock');
@@ -92,7 +92,16 @@ async function ride(a, then) {
       feel: ({ v, up: lifting, drop }) => { if (a === 0 || a === 5) { S.wind(Math.min(1, v / 15)); if (lifting) { clack++; if (clack % 9 === 0) S.clack(); } if (drop && !shout) { shout = true; S.cheer(); } else if (!drop) shout = false; } } });
     stopRide = r.stop; r.done.then(async () => { stopRide = null; if (!t.on) return; save(); await iris(() => { if (!t.on) return; document.body.classList.remove('riding'); then(); if (got) flyCoins(got); }); }); });
 }
-function roulette(t, then) { const A = W.A[7]; W.stage(7); A.set(['vermell', 'groc', 'blau', 'verd', 'vermell', 'lila', 'blau', 'taronja'], true); W.go(A.view); const arm = () => { const d = dock(`<div class="say">${FROG}<p>Quin color sortirà?</p></div><div class="opts">${Object.keys(COLORS).map(c => `<button class="pot" data-c="${c}" style="--c:${COLORS[c]}" aria-label="${cap(c)}"></button>`).join('')}</div>`); d.onclick = async e => { const b = e.target.closest('[data-c]'); if (!b || d.dataset.off) return; d.dataset.off = 1; b.classList.add('sel'); const c = await A.spin(S.tick); if (!t.on) return; const ok = c === b.dataset.c; $('.say p', d).innerHTML = ok ? `Ha sortit ${c}. Has guanyat!` : `Ha sortit ${c}. Torna-hi!`; if (ok) { S.good(); pay(4); W.E.confetti(V(-4.8, 4.5, -2), 80); } else S.oops(); await sleep(1300); if (t.on) arm(); }; }; arm(); }
+// the roulette spins as a prize: only after a right answer about its fractions. wheelAt: the question the child has got to
+let wheelAt = 0;
+async function roulette(t) {
+  W.stage(7);
+  for (let k = 1; ; k++) {
+    const R = wheelAsk(Math.random, wheelAt); if (k === 1) R.say += '<small>Encerta-ho i la ruleta girarà!</small>';
+    const r = await round(t, 7, R, k, 1); if (!t.on) return; if (!r.slips) wheelAt++; pay(coinsFor(r.slips));
+    await rest(r); if (!t.on) return;
+  }
+}
 function waters(t, then) { const A = W.A[8]; W.stage(8); A.off(); A.dance(true); W.go(A.close); S.music(true); W.E.fireworks(6); dock(`<div class="say">${FROG}<p>Quin espectacle! Els rajos ballen.</p></div>`); sleep(15000).then(() => { if (t.on) then(); }); }
 
 /* ---------- the shop: things to put on the grass ---------- */
@@ -111,12 +120,14 @@ function shop() {
 
 /* ---------- a mission ---------- */
 const HURRAY = ['Molt bé!', 'Perfecte!', 'Genial!', 'Bravo!', 'Fantàstic!'];
+// the pause after a round: its time or, for the roulette, until it has stopped and been read. A tap skips it
+const rest = r => Promise.race([r.wait?.then ? r.wait : sleep(r.wait ?? 1700), r.skip]);
 async function mission(a, n) {
   const t = fresh(), P = PROJECTS[a], rounds = P.missions[n].make(Math.random); let slips = 0; bar('El parc', mapa); pinsOn(false); W.stage(a); if (hourPick == null && (W.E.hour === 2 || [1, 7, 8].includes(a))) W.E.setHour(0); /* the colours are seen best by day */ paintHour();
   for (let k = 0; k < rounds.length; k++) {
     const r = await round(t, a, rounds[k], k, rounds.length, P.missions[n].title); if (!t.on) return; slips += r.slips; if (rounds[k].own) { if (a === 0) prog.via = W.A[0].ys; else prog.cavs = r.made; }
     prog.mon += coinsFor(r.slips); save(); purse(true); flyCoins(coinsFor(r.slips));
-    await Promise.race([sleep(r.wait ?? 1700), r.skip]); if (!t.on) return;
+    await rest(r); if (!t.on) return;
   }
   const was = built(prog, a), r = missionIn(prog, a, n, slips); prog = r.prog; save();
   // the first one of all goes straight to the ride: the child sees at once what the game is about
@@ -138,12 +149,14 @@ function round(t, a, R, k, n, title) {
     const d = dock(`<div class="say">${FROG}<p id="q">${R.say}</p>${R.hint ? `<button class="hint" id="hint" aria-label="Pista">?</button>` : ''}</div>${R.table ? `<table class="tab">${R.table.map((r, i) => `<tr>${r.map((c, j) => i && j ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('')}</table>` : ''}<div class="ctl" id="ctl"></div>${n > 1 ? `<p class="dots" role="img" aria-label="${k + 1} de ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'ok' : i === k ? 'cur' : ''}"></i>`).join('')}</p>` : ''}`, 'play'), ctl = $('#ctl', d), say = (x, c = '') => { const q = $('.say', d); q.className = 'say ' + c; $('#q', d).innerHTML = x; again(q, 'pop'); };
     const live = () => t.on && !busy && performance.now() > open;
     let hinted = false;
-    const hint = () => { say(`${R.hint}<small>${R.say}</small>`, 'tip'); if (R.cones && R.cones[1]) piz.hint(R.cones[2] || 1); };
+    const hint = () => { say(`${R.hint}<small>${R.say}</small>`, 'tip'); if (R.cones && R.cones[1]) piz.hint(R.cones[2] || 1); if (R.show) rul.count(R.show, S.note); };
     const hb = $('#hint', d); if (hb) hb.onclick = () => { if (busy) return; if (!hinted && !R.free) slips++; hinted = true; S.tap(); hint(); };
     const wrong = (el, x) => { slips++; S.oops(); W.E.shake(0.25); if (el) again(el, 'shake'); say(`${x ? x + ' ' : ''}${R.hint}<small>${R.say}</small>`, 'oops'); };
-    // o.wait: how long the picture stays before the next one
+    // o.wait: how long the picture stays before the next one, or a promise of when it is over
     const right = (o = {}) => { if (busy) return; busy = true; H = keyFn = null; S.good(); W.glad(); say(`<b>${pick(HURRAY)}</b> ${o.say ?? R.yes}`, 'go'); ctl.classList.add('off'); let skip; const sk = new Promise(r => { skip = r; }); setTimeout(() => { H = { up: (x, y, tap) => tap && skip() }; d.addEventListener('click', skip, { once: true }); }, 500); res({ slips: R.free ? 0 : slips, made, wait: o.wait, skip: sk }); };
     const btn = (id, txt, c = 'big') => `<button class="${c}" id="${id}">${txt}</button>`, pots = pal => `<div class="opts">${pal.map((c, i) => `<button class="pot${i ? '' : ' sel'}" data-c="${c}" style="--c:${COLORS[c]}" aria-label="${cap(c)}"></button>`).join('')}</div>`;
+    // the roulette counts the slices of the colours cs, spins, and says what part the colour that came out has
+    const whirl = async cs => { const here = () => t.on && d.isConnected; if (cs && !await rul.count(cs, S.note)) return; await sleep(1500); if (!here()) return; rul.plain(); const c = await rul.spin(S.tick); if (!c || !here()) return; say(`Ha sortit <b>${c}</b>! Ocupa ${fr(R.secs.filter(x => x === c).length, 8)} de la ruleta.`, 'go'); await sleep(2600); };
     let sel = R.pal?.[0]; const potClick = e => { const b = e.target.closest('[data-c]'); if (!b) return false; sel = b.dataset.c; ctl.querySelectorAll('.pot').forEach(x => x.classList.toggle('sel', x === b)); S.tap(); return true; };
     // the one touched among hots
     const touch = (hots, f, o = {}) => { H = { ...o, up: (x, y, tap) => { if (!tap || !live()) return; const h = W.E.hit(x, y, hots()); if (h) f(h.id); } }; };
@@ -170,7 +183,7 @@ function round(t, a, R, k, n, title) {
     } else if (R.t === 'pick') {
       const photo = o => { const c = JSON.parse(o); return `<svg viewBox="0 0 66 66" class="photo">${R.photo === 'top' ? c.map((x, i) => `<rect x="${3 + i % 3 * 20}" y="${3 + Math.floor(i / 3) * 20}" width="19" height="19" rx="3" class="${x ? 'on' : ''}"/>`).join('') : c.flatMap((h, x) => [0, 1, 2].map(y => `<rect x="${3 + x * 20}" y="${43 - y * 20}" width="19" height="19" rx="3" class="${y < h ? 'on' : ''}"/>`)).join('')}</svg>`; };
       ctl.innerHTML = `<div class="opts">${R.opts.map((o, i) => R.photo ? `<button class="ph" data-i="${i}" aria-label="Foto ${i + 1}">${photo(o)}</button>` : R.color ? `<button class="big soft" data-i="${i}"><i class="dot" style="--c:${COLORS[o]}"></i>${cap(o)}</button>` : `<button class="big soft" data-i="${i}">${o}</button>`).join('')}</div>`;
-      ctl.onclick = async e => { const b = e.target.closest('[data-i]'); if (!b || !live()) return; if (R.opts[+b.dataset.i] !== R.ans) { b.disabled = true; return wrong(b); } b.classList.add('yes'); if (R.photo) { right({ wait: 2700 }); W.go(R.photo === 'top' ? cub.top : cub.front, { dur: 900 }); } else if (R.roll) { right({ wait: 4300 }); rul.spin(S.tick); } else right(); };
+      ctl.onclick = async e => { const b = e.target.closest('[data-i]'); if (!b || !live()) return; const o = R.opts[+b.dataset.i], look = R.roll && (R.color ? [o] : R.show); if (o !== R.ans) { b.disabled = true; if (look) rul.count(look, S.note); return wrong(b, look && R.color ? `El color ${o} té ${fr(R.secs.filter(x => x === o).length, 8)}.` : ''); } b.classList.add('yes'); if (R.photo) { right({ wait: 2700 }); W.go(R.photo === 'top' ? cub.top : cub.front, { dur: 900 }); } else if (R.roll) right({ wait: whirl(look) }); else right(); };
     } else if (R.t === 'touch') {
       ctl.innerHTML = '<p class="mini">Toca-ho al parc</p>'; const hots = a === 0 ? via.points : a === 2 ? sin.hots : a === 6 ? cub.hotsS : fon.hots;
       touch(hots, id => { if (id !== R.ans) { const i = +id.slice(1); return wrong(null, a === 0 ? `El punt ${POSTS[i]} és a ${R.ys[i]} m.` : a === 8 ? `Aquest en té ${R.jets[i]}.` : ''); } if (a === 0) { via.mode({ hl: [+id.slice(1)], grid: true }); via.say(+id.slice(1), R.ys[+id.slice(1)] + ' m'); } if (a === 6) cub.jump(id); if (a === 8) { fon.hl(+id.slice(1)); fon.one(+id.slice(1), R.jets[+id.slice(1)]); } if (a === 2) { sin.turn(R.r + R.then, false, true); right({ wait: 2600 }); } else right(); });
@@ -206,9 +219,9 @@ function round(t, a, R, k, n, title) {
     } else if (R.t === 'sectors') {
       const secs = R.secs.slice(); ctl.innerHTML = pots(R.pal) + btn('ok', '✓ Gira!'); ctl.onclick = e => { if (potClick(e)) return; if (!e.target.closest('#ok') || !live()) return; if (secs.includes(null)) { again($('#ok', d), 'shake'); return say(`Encara hi ha trossos blancs.<small>${R.say}</small>`, 'tip'); } if (!meets(R.goal, secs)) return wrong($('#ok', d)); right({ wait: 4400 }); rul.spin(S.tick); };
       const put = i => { if (secs[i] === sel) return; secs[i] = sel; rul.one(i, sel); S.note(i); }; const at = (x, y) => { const h = W.E.hit(x, y, rul.hots()); if (h) put(h.id); return !!h; }; H = { down: (x, y) => live() && at(x, y), move: (x, y) => live() && at(x, y) };
-    } else if (R.t === 'spin') {
-      ctl.innerHTML = `<div class="opts">${R.opts.map(c => `<button class="big soft" data-c="${c}"><i class="dot" style="--c:${COLORS[c]}"></i>${cap(c)}</button>`).join('')}</div>`;
-      ctl.onclick = async e => { const b = e.target.closest('[data-c]'); if (!b || !live()) return; open = Infinity; b.classList.add('yes'); ctl.classList.add('off'); const c = await rul.spin(S.tick); if (!t.on) return; const ok = c === b.dataset.c; if (ok) W.E.confetti(V(-4.8, 4.4, -1.8), 70); const m = R.secs.filter(x => x === c).length; right({ say: `${ok ? 'Has guanyat!' : ''} Ha sortit ${c}: té ${m} ${m === 1 ? 'tros' : 'trossos'} de 8.`, wait: 2600 }); };
+    } else if (R.t === 'parts') {
+      const on = new Set(); ctl.innerHTML = `<p class="grow"><span class="fr"><i id="cnt">0</i><i>8</i></span><span>${cap(R.c)}</span></p>`; ctl.style.setProperty('--c', COLORS[R.c]);
+      touch(rul.hots, i => { if (on.has(i)) return; if (R.secs[i] !== R.c) { S.oops(); return say(`Aquest és de color ${R.secs[i]}.<small>${R.say}</small>`, 'tip'); } on.add(i); rul.num(i, on.size); S.note(on.size * 2); $('#cnt', d).textContent = on.size; again($('.grow', d), 'pop'); if (on.size === R.ans) right({ wait: whirl() }); });
     } else if (R.t === 'jets') {
       const v = [0, 0, 0, 0, 0]; let held = null; ctl.innerHTML = btn('ok', '✓ Ja està'); const mv = (x, y) => { const q = fon.value(x, y); if (q != null && q !== v[held]) { v[held] = q; fon.one(held, q); S.step(q * 3); } };
       H = { down: (x, y) => { if (!live()) return false; const h = W.E.hit(x, y, fon.knobs(R.on)) || W.E.hit(x, y, R.on.flatMap(i => [1, 3, 5, 7, 9].map(q => ({ id: i, r: 0.45, at: () => V(W.AT[8].x + fon.JX(i), 0.78 + q * 0.31, W.AT[8].z) })))); held = h ? h.id : null; if (h) mv(x, y); return !!h; }, move: (x, y) => { if (held != null) mv(x, y); }, up: () => { held = null; } };

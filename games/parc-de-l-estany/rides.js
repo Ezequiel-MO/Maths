@@ -1,7 +1,7 @@
 // The nine attractions of El parc de l'estany. Each one is built here, shows here what a mission asks (heights, colours, turns, tickets,
 // slices, cubes...) and, when it is one to get on, takes the camera for a ride. main.js calls them by name; nothing here knows of right or wrong.
 import { THREE, canvasTex, mesh, mat, bake, boxG, std, SPH, CYL, CONE, V, ease, easeOut } from '../../shared/diorama.js';
-import { RM } from '../../shared/util.js';
+import { RM, sleep } from '../../shared/util.js';
 import { makePerson, CAPS, RING, part } from './people.js';
 import { AT } from './island.js';
 import { COLORS, CNAMES, JETS, HORSES, POSTS } from './logic.js';
@@ -248,9 +248,15 @@ export function rides(E, K) {
     const d = new THREE.Group(); d.position.set(0, HY, 0); root.add(d); const secs = Array.from({ length: 8 }, (_, i) => { const c = Math.PI / 2 - i * Math.PI / 4, sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(Math.cos(c - Math.PI / 8 + 0.012) * R, Math.sin(c - Math.PI / 8 + 0.012) * R); sh.absarc(0, 0, R, c - Math.PI / 8 + 0.012, c + Math.PI / 8 - 0.012, false); const x = mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: false, curveSegments: 10 }), paint(0xffffff)); d.add(x); const e = new THREE.Object3D(); e.position.set(Math.cos(c) * R * 0.66, Math.sin(c) * R * 0.66, 0.2); d.add(e); return { x, e }; });
     const f = new THREE.Group(); d.add(f); f.add(mesh(new THREE.TorusGeometry(R + 0.06, 0.13, 10, 56).translate(0, 0, 0.08), m(GOLD, { metalness: 0.4, roughness: 0.3 })), part(SPH, m(GOLD, { metalness: 0.4, roughness: 0.3 }), [0.3, 0.3, 0.16], [0, 0, 0.2])); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; f.add(part(SPH, m(WHITE), [0.07, 0.07, 0.1], [Math.cos(a) * (R + 0.05), Math.sin(a) * (R + 0.05), 0.24])); } bake(f); bulbs(Array.from({ length: 24 }, (_, i) => V(Math.cos(i / 24 * TAU) * (R + 0.3), HY + Math.sin(i / 24 * TAU) * (R + 0.3), 0)), root, 0.06); const hoop = mesh(new THREE.TorusGeometry(R + 0.3, 0.05, 8, 56), m(0x5B46C9)); hoop.position.set(0, HY, -0.02); root.add(hoop);
     const ptr = part(CONE, m(RED), [0.2, 0.5, 0.14], [0, HY + R + 0.22, 0.34], [Math.PI, 0, 0]); root.add(ptr); let rot = 0, cur = Array(8).fill(null), idle = false; E.every((dt, t) => { if (idle && root.visible) rot -= dt * 0.35; d.rotation.z = rot; });
-    return { root, run(x) { idle = x; }, set(a, now) { cur = a.slice(); a.forEach((c, i) => secs[i].x.material.color.set(c ? COLORS[c] : '#FFFFFF')); if (now) { rot = 0; } }, one(i, c) { cur[i] = c; secs[i].x.material.color.set(COLORS[c]); tween(260, k => { secs[i].x.position.z = Math.sin(k * Math.PI) * 0.25; }); }, get secs() { return cur.slice(); },
-      // it spins and stops at a sector by chance; gives its colour
-      spin(tk) { idle = false; const i = Math.floor(Math.random() * 8), from = rot, to = Math.ceil(rot / TAU) * TAU + TAU * 3 + i * Math.PI / 4 + (Math.random() - 0.5) * 0.55; let last = 0; return tween(RM ? 0 : 3600, k => { rot = from + (to - from) * k; const n = Math.floor((rot + Math.PI / 8) / (Math.PI / 4)); if (n !== last) { last = n; tk?.(); ptr.rotation.z = 0.35; } else ptr.rotation.z *= 0.8; }, k => 1 - (1 - k) ** 3.4).then(() => { ptr.rotation.z = 0; rot %= TAU; return cur[i]; }); },
+    // job: a spin or a count that is not the last one stops where it is
+    let job = 0; const nums = secs.map(s => { const g = tag(d, 0.52, 1); g.at(s.e.position.x, s.e.position.y, 0.5); return g; }), PALE = new THREE.Color('#FFF8EC');
+    const plain = () => secs.forEach((s, i) => { s.x.material.color.set(cur[i] ? COLORS[cur[i]] : '#FFFFFF'); nums[i].hide(); });
+    return { root, run(x) { idle = x; }, plain, num(i, n) { nums[i].set(String(n)); tween(260, k => { nums[i].s.scale.setScalar(0.52 * (1 + 0.5 * Math.sin(k * Math.PI))); }); },
+      // counts the slices of the colours cs in sight, with the others gone pale: beep(n) at each one. True when it gets to the end
+      async count(cs, beep) { const me = ++job; idle = false; plain(); secs.forEach((s, i) => { if (!cs.includes(cur[i])) s.x.material.color.lerp(PALE, 0.78); }); let n = 0; for (let i = 0; i < 8; i++) if (cs.includes(cur[i])) { await sleep(n ? 330 : 200); if (me !== job) return false; this.num(i, ++n); beep?.(n); } return true; },
+      set(a, now) { job++; cur = a.slice(); nums.forEach(g => g.hide()); a.forEach((c, i) => secs[i].x.material.color.set(c ? COLORS[c] : '#FFFFFF')); if (now) { rot = 0; } }, one(i, c) { cur[i] = c; secs[i].x.material.color.set(COLORS[c]); tween(260, k => { secs[i].x.position.z = Math.sin(k * Math.PI) * 0.25; }); }, get secs() { return cur.slice(); },
+      // it spins and stops at a sector by chance; gives its colour, or null when something else came in between
+      spin(tk) { idle = false; const me = ++job, i = Math.floor(Math.random() * 8), from = rot, to = Math.ceil(rot / TAU) * TAU + TAU * 3 + i * Math.PI / 4 + (Math.random() - 0.5) * 0.55; let last = 0; return tween(RM ? 0 : 3600, k => { if (me !== job) return; rot = from + (to - from) * k; const n = Math.floor((rot + Math.PI / 8) / (Math.PI / 4)); if (n !== last) { last = n; tk?.(); ptr.rotation.z = 0.35; } else ptr.rotation.z *= 0.8; }, k => 1 - (1 - k) ** 3.4).then(() => { if (me !== job) return null; ptr.rotation.z = 0; rot %= TAU; return cur[i]; }); },
       hots: () => secs.map((s, i) => hot(i, s.e, 0.52)), view: { t: [AT[7].x, HY - 0.05, AT[7].z], az: 0, el: 5, w: 2.3, h: 2.35 }, close: { t: [AT[7].x, 2.3, AT[7].z], az: 14, el: 10, w: 2.8, h: 2.7 } };
   })();
 
